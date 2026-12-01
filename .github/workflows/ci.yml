@@ -47,7 +47,7 @@ jobs:
             default-gems: latest
     steps:
       - name: Install LavinMQ
-        uses: cloudamqp/lavinmq-action@df2d45f4374c5afe2d536fd78c26c4e394315035 # v1.1.0
+        uses: cloudamqp/lavinmq-action@dbbcfa93ea302d74041c1e93a6d528f35dfd29d0 # v1.1.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
@@ -83,7 +83,7 @@ jobs:
             default-gems: latest
     steps:
       - name: Install LavinMQ
-        uses: cloudamqp/lavinmq-action@df2d45f4374c5afe2d536fd78c26c4e394315035 # v1.1.0
+        uses: cloudamqp/lavinmq-action@dbbcfa93ea302d74041c1e93a6d528f35dfd29d0 # v1.1.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
