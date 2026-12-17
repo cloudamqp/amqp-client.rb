@@ -172,6 +172,20 @@ class AMQPClientLifecycleTest < Minitest::Test
     refute_nil cancelled.pop(timeout: 1)
   end
 
+  def test_it_answers_basic_cancel_from_server_that_asks_for_a_reply
+    channel = @connection.channel
+    q = channel.queue_declare ""
+    tag = channel.basic_consume(q.queue_name) { |_msg| nil }.consumer_tag
+    cancel = [60, 30, tag.bytesize, tag, 0].pack("S> S> Ca* C")
+    written = []
+
+    @connection.stub(:write_bytes, ->(*bytes) { written << bytes.join }) do
+      @connection.send(:parse_frame, 1, channel.id, cancel)
+    end
+
+    assert_equal [AMQP::Client::FrameBytes.basic_cancel_ok(channel.id, tag)], written
+  end
+
   def test_it_can_bind_queue
     channel = @connection.channel
     q = channel.queue_declare ""
