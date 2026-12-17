@@ -176,7 +176,6 @@ class AMQPClientLifecycleTest < Minitest::Test
     channel = @connection.channel
     q = channel.queue_declare ""
     tag = channel.basic_consume(q.queue_name) { |_msg| nil }.consumer_tag
-    # The broker's basic.cancel has the same format as the one the client sends
     cancel = AMQP::Client::FrameBytes.basic_cancel(channel.id, tag, no_wait: false)
     written = []
 
