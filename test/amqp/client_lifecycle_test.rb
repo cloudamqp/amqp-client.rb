@@ -177,13 +177,14 @@ class AMQPClientLifecycleTest < Minitest::Test
     q = channel.queue_declare ""
     tag = channel.basic_consume(q.queue_name) { |_msg| nil }.consumer_tag
     cancel = [60, 30, tag.bytesize, tag, 0].pack("S> S> Ca* C")
+    cancel_ok = [1, channel.id, 5 + tag.bytesize, 60, 31, tag.bytesize, tag, 206].pack("C S> L> S> S> Ca* C")
     written = []
 
     @connection.stub(:write_bytes, ->(*bytes) { written << bytes.join }) do
       @connection.send(:parse_frame, 1, channel.id, cancel)
     end
 
-    assert_equal [AMQP::Client::FrameBytes.basic_cancel_ok(channel.id, tag)], written
+    assert_equal [cancel_ok], written
   end
 
   def test_it_can_bind_queue

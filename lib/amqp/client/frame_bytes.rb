@@ -409,7 +409,7 @@ module AMQP
       end
 
       def self.basic_cancel_ok(id, consumer_tag)
-        frame_size = 2 + 2 + 1 + consumer_tag.bytesize + 1
+        frame_size = 2 + 2 + 1 + consumer_tag.bytesize
         [
           1, # type: method
           id, # channel id
