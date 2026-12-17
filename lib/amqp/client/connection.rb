@@ -234,7 +234,7 @@ module AMQP
         frame_buffer = String.new(capacity: frame_max)
         loop do
           socket.read(7, frame_start) || raise(IOError)
-          type, channel_id, frame_size = frame_start.unpack("C S> L>")
+          type, channel_id, frame_size = frame_start.unpack(FrameBytes::HEADER)
           frame_max >= frame_size ||
             raise(Error, "Frame size #{frame_size} larger than negotiated max frame size #{frame_max}")
 
@@ -559,7 +559,7 @@ module AMQP
             raise Error, "Could not establish AMQP connection: #{e.message}"
           end
 
-          type, channel_id, frame_size = buf.unpack("C S> L>")
+          type, channel_id, frame_size = buf.unpack(FrameBytes::HEADER)
           frame_end = buf.getbyte(frame_size + 7)
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
 
