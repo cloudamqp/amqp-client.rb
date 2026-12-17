@@ -176,15 +176,16 @@ class AMQPClientLifecycleTest < Minitest::Test
     channel = @connection.channel
     q = channel.queue_declare ""
     tag = channel.basic_consume(q.queue_name) { |_msg| nil }.consumer_tag
-    cancel = [60, 30, tag.bytesize, tag, 0].pack("S> S> Ca* C")
-    cancel_ok = [1, channel.id, 5 + tag.bytesize, 60, 31, tag.bytesize, tag, 206].pack("C S> L> S> S> Ca* C")
+    # The broker's basic.cancel has the same format as the one the client sends
+    cancel = AMQP::Client::FrameBytes.basic_cancel(channel.id, tag, no_wait: false)
     written = []
 
     @connection.stub(:write_bytes, ->(*bytes) { written << bytes.join }) do
-      @connection.send(:parse_frame, 1, channel.id, cancel)
+      # parse_frame takes the payload without the 7-byte header and the frame end byte
+      @connection.send(:parse_frame, 1, channel.id, cancel.byteslice(7...-1))
     end
 
-    assert_equal [cancel_ok], written
+    assert_equal [AMQP::Client::FrameBytes.basic_cancel_ok(channel.id, tag)], written
   end
 
   def test_it_can_bind_queue
