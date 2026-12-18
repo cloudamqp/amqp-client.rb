@@ -10,6 +10,9 @@ module AMQP
     # Having a class for each frame type is more expensive in terms of CPU and memory
     # @api private
     module FrameBytes # rubocop:disable Metrics/ModuleLength
+      # Frame header: type (8-bit), channel id (16-bit) and frame size (32-bit), big-endian
+      HEADER = "C S> L>"
+
       def self.connection_start_ok(response, properties)
         prop_tbl = Table.encode(properties)
         [
@@ -409,7 +412,7 @@ module AMQP
       end
 
       def self.basic_cancel_ok(id, consumer_tag)
-        frame_size = 2 + 2 + 1 + consumer_tag.bytesize + 1
+        frame_size = 2 + 2 + 1 + consumer_tag.bytesize
         [
           1, # type: method
           id, # channel id
