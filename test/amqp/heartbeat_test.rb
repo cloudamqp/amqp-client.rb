@@ -32,8 +32,6 @@ class AMQPHeartbeatTest < Minitest::Test
   # A publish stuck on a full socket holds the write lock, and the monitoring
   # mustn't wait for it, or it never notices that the broker is gone
   def test_stuck_publish_fails_when_the_broker_goes_silent
-    skip "a blocked write also blocks reads on JRuby" if RUBY_ENGINE == "jruby"
-
     server, broker = silent_broker(channels: 1)
     channel = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect.channel
     publisher = Thread.new do
@@ -46,15 +44,13 @@ class AMQPHeartbeatTest < Minitest::Test
 
     assert_kind_of AMQP::Client::Error::ConnectionClosed, publisher.value
     assert_match "heartbeat timeout", publisher.value.message
-  ensure # rubocop:disable Minitest/SkipEnsure
+  ensure
     broker&.kill&.join
     server&.close
   end
 
   # A heartbeat can be what gets stuck, when earlier writes just filled the socket
   def test_connection_closes_when_a_heartbeat_is_stuck
-    skip "a blocked write also blocks reads on JRuby" if RUBY_ENGINE == "jruby"
-
     server, broker = silent_broker
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
     connection.stub(:send_heartbeat, -> { connection.write_bytes("x" * 32_000_000) }) do
@@ -64,7 +60,7 @@ class AMQPHeartbeatTest < Minitest::Test
 
     error = assert_raises(AMQP::Client::Error::ConnectionClosed) { connection.channel }
     assert_match "heartbeat timeout", error.message
-  ensure # rubocop:disable Minitest/SkipEnsure
+  ensure
     broker&.kill&.join
     server&.close
   end
@@ -92,6 +88,9 @@ class AMQPHeartbeatTest < Minitest::Test
   # A publish the broker doesn't read holds the write lock, and the read loop waits for it
   # to answer a basic.cancel. It doesn't see the broker's heartbeats then.
   def test_connection_stays_open_when_a_reply_waits_for_a_blocked_publish
+    # On JRuby 10 such a publish never finishes, not even when the broker reads again
+    skip "a write blocked during a read hangs on JRuby" if RUBY_ENGINE == "jruby"
+
     server, broker = fake_broker(channels: 1) do |socket|
       sleep 0.5 # let the publish fill the socket
       socket.write method_frame(60, 30, "\x03tag\x00", 1) # basic.cancel
@@ -107,7 +106,7 @@ class AMQPHeartbeatTest < Minitest::Test
 
     assert publisher.join(10), "The publish didn't finish"
     refute_predicate connection, :closed?
-  ensure
+  ensure # rubocop:disable Minitest/SkipEnsure
     broker&.kill&.join
     server&.close
   end
