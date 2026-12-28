@@ -115,11 +115,10 @@ class AMQPHeartbeatTest < Minitest::Test
     server, broker = fake_broker do |socket|
       send_blocked(socket) # one frame first, so that the next one is all that arrives
       socket.write [3, 1, 131_064].pack("C S> L>")
-      8.times do
-        socket.write "x" * 16_383
-        sleep 0.5
+      loop do
+        socket.write "x" * 100
+        sleep 0.2
       end
-      sleep
     end
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
     connection.on_blocked { |_| nil }
