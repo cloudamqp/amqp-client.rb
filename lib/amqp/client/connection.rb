@@ -294,6 +294,8 @@ module AMQP
         @closed ||= [400, "read error: #{e.message}"]
         nil # ignore read errors
       rescue Error::ConnectionClosed
+        raise unless @closed
+
         nil # a reply couldn't be written, as the connection was closed meanwhile
       ensure
         @closed ||= [400, "unknown"]
