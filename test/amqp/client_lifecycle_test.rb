@@ -172,6 +172,21 @@ class AMQPClientLifecycleTest < Minitest::Test
     refute_nil cancelled.pop(timeout: 1)
   end
 
+  def test_it_answers_basic_cancel_from_server_that_asks_for_a_reply
+    channel = @connection.channel
+    q = channel.queue_declare ""
+    tag = channel.basic_consume(q.queue_name) { |_msg| nil }.consumer_tag
+    cancel = AMQP::Client::FrameBytes.basic_cancel(channel.id, tag, no_wait: false)
+    written = []
+
+    @connection.stub(:write_bytes, ->(*bytes) { written << bytes.join }) do
+      # parse_frame takes the payload without the 7-byte header and the frame end byte
+      @connection.send(:parse_frame, 1, channel.id, cancel.byteslice(7...-1))
+    end
+
+    assert_equal [AMQP::Client::FrameBytes.basic_cancel_ok(channel.id, tag)], written
+  end
+
   def test_it_can_bind_queue
     channel = @connection.channel
     q = channel.queue_declare ""
@@ -306,10 +321,26 @@ class AMQPClientLifecycleTest < Minitest::Test
   def test_it_can_select_confirm
     channel = @connection.channel
     channel.confirm_select
-    channel.basic_publish "foo", exchange: "amq.direct", routing_key: "bar"
+    q = channel.queue_declare ""
+    channel.basic_publish "foo", exchange: "", routing_key: q.queue_name
     success = channel.wait_for_confirms
 
     assert success, "Message was not confirmed by the server"
+  end
+
+  # The broker returns an unroutable mandatory message and then acks it,
+  # both have to reach the client on the same channel
+  def test_it_can_confirm_a_returned_message
+    channel = @connection.channel
+    channel.confirm_select
+    returned = Queue.new
+    channel.on_return { |msg| returned << msg }
+    channel.basic_publish "foo", exchange: "", routing_key: "no-such-queue", mandatory: true
+
+    assert channel.wait_for_confirms, "Returned message was not confirmed by the server"
+    msg = returned.pop(timeout: 5)
+
+    assert_equal 312, msg&.reply_code # NO_ROUTE
   end
 
   def test_wait_for_confirms_returns_false_on_nack

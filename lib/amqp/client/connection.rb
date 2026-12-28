@@ -3,6 +3,7 @@
 require "socket"
 require "uri"
 require "openssl"
+require "securerandom"
 require_relative "frame_bytes"
 require_relative "channel"
 require_relative "errors"
@@ -19,12 +20,13 @@ module AMQP
       # @param strict_coding [Boolean] Whether to raise errors on unsupported codecs
       # @param name [String, nil] Instance identifier embedded in thread names
       #   (e.g. "amqp.read_loop[name] host:port") and lifecycle log prefixes.
-      #   Usually sourced from the URL's `?name=` query param by {Client}.
-      # @option options [Boolean] connection_name (PROGRAM_NAME) Set a name for the connection to be able to identify
-      #   the client from the broker
+      #   It is also the default connection_name. Usually sourced from `?name=` or `name:` by {Client}.
+      # @option options [String] connection_name (name or PROGRAM_NAME) Set a name for the connection to be able
+      #   to identify the client from the broker
       # @option options [Boolean] verify_peer (true) Verify broker's TLS certificate, set to false for self-signed certs
       # @option options [Float] connect_timeout (30) TCP connection timeout
-      # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead
+      # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead.
+      #   With heartbeats, the connection is closed if nothing is received from the broker for twice the timeout
       # @option options [Integer] frame_max (131_072) Maximum frame size,
       #    the smallest of the client's and the broker's values will be used
       # @option options [Integer] channel_max (2048) Maxium number of channels the client will be allowed to have open.
@@ -32,6 +34,8 @@ module AMQP
       # @option options [String] keepalive (60:10:3) TCP keepalive setting, 60s idle, 10s interval between probes, 3 probes
       # @return [Connection]
       def initialize(uri = "", read_loop_thread: true, codec_registry: nil, strict_coding: false, name: nil, **options)
+        raise ArgumentError, "name must be a String or nil, got #{name.class}" unless name.nil? || name.is_a?(String)
+
         uri = URI.parse(uri)
         tls = uri.scheme == "amqps"
         port = port_from_env || uri.port || (tls ? 5671 : 5672)
@@ -43,10 +47,11 @@ module AMQP
 
         @host = host
         @port = port
-        @name = name
+        @name = [name, options[:name]].find { |n| n && !n.empty? }
 
         socket = open_socket(host, port, tls, options)
         channel_max, frame_max, heartbeat = establish(socket, user, password, vhost, options)
+        @log_name = @name || address_pair(socket)
 
         @socket = socket
         @channel_max = channel_max.zero? ? 65_536 : channel_max
@@ -65,6 +70,9 @@ module AMQP
 
         # Only used with heartbeats
         @last_activity_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @reads = 0
+        @reading = false # true while the read loop waits for the broker
+        start_heartbeats(heartbeat) if heartbeat.positive?
 
         return unless read_loop_thread
 
@@ -81,6 +89,11 @@ module AMQP
         base = "amqp.#{role}#{suffix} #{@host}:#{@port}"
         detail ? "#{base} #{detail}" : base
       end
+
+      # Identifies this connection in log lines: the name, else the socket's local and remote address
+      # (the same string RabbitMQ and LavinMQ use to name the connection), else a random id
+      # @return [String]
+      attr_reader :log_name
 
       # Indicates that the server is blocking publishes.
       # If the client keeps publishing the server will stop reading from the socket.
@@ -127,6 +140,10 @@ module AMQP
         raise ArgumentError, "Channel ID higher than connection's channel max #{@channel_max}" if id && id > @channel_max
 
         ch = @channels_lock.synchronize do
+          # Checked under the lock read_loop takes to close all channels, so a channel
+          # added after that would otherwise never be closed and #open would hang
+          raise Error::ConnectionClosed.new(*@closed) if @closed
+
           if id
             @channels[id] ||= Channel.new(self, id)
           else
@@ -213,7 +230,15 @@ module AMQP
       # @api private
       def write_bytes(*bytes)
         @write_lock.synchronize do
-          @socket.write(*bytes)
+          if bytes.size == 1 && GVL
+            # write_nonblock doesn't release the GVL, so unlike #write it doesn't hand over
+            # to the read loop thread on every write (e.g. acks), only block if the socket buffer is full
+            data = bytes.first
+            written = @socket.write_nonblock(data, exception: false)
+            @socket.write(written.is_a?(Integer) ? data.byteslice(written..) : data) if written != data.bytesize
+          else
+            @socket.write(*bytes) # writev, without copying the strings together
+          end
           update_last_activity
         end
       rescue *READ_EXCEPTIONS => e
@@ -230,24 +255,38 @@ module AMQP
         Thread.current.priority += 1
         socket = @socket
         frame_max = @frame_max
-        frame_start = String.new(capacity: 7)
-        frame_buffer = String.new(capacity: frame_max)
+        # Read the socket in large chunks and slice frames out of the buffer,
+        # far fewer IO calls than reading each frame header, payload and end separately
+        buf_size = [READ_BUFFER_SIZE, frame_max + 8].max # always room for a whole frame
+        buf = String.new(capacity: buf_size, encoding: Encoding::BINARY)
+        chunk = String.new(capacity: buf_size, encoding: Encoding::BINARY)
+        pos = 0
         loop do
-          socket.read(7, frame_start) || raise(IOError)
-          type, channel_id, frame_size = frame_start.unpack("C S> L>")
+          if buf.bytesize - pos < 7
+            fill_read_buffer(socket, buf, pos, 7, buf_size, chunk)
+            pos = 0
+          end
+          type = buf.getbyte(pos)
+          channel_id = buf.unpack1("S>", offset: pos + 1)
+          frame_size = buf.unpack1("L>", offset: pos + 3)
           frame_max >= frame_size ||
             raise(Error, "Frame size #{frame_size} larger than negotiated max frame size #{frame_max}")
 
-          # read the frame content
-          socket.read(frame_size, frame_buffer) || raise(IOError)
+          if buf.bytesize - pos < frame_size + 8
+            fill_read_buffer(socket, buf, pos, frame_size + 8, buf_size, chunk)
+            pos = 0
+          end
 
           # make sure that the frame end is correct
-          frame_end = socket.readchar.ord
+          frame_end = buf.getbyte(pos + 7 + frame_size)
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
 
-          # parse the frame, will return false if a close frame was received
-          parse_frame(type, channel_id, frame_buffer) || return
-          update_last_activity
+          if type == 3 # body, copied straight from the buffer into the message body
+            @channels[channel_id].body_delivered(buf, pos + 7, frame_size)
+          elsif !parse_frame(type, channel_id, buf.byteslice(pos + 7, frame_size))
+            return # a close frame was received
+          end
+          pos += frame_size + 8
         end
         nil
       rescue *READ_EXCEPTIONS => e
@@ -278,11 +317,34 @@ module AMQP
       READ_EXCEPTIONS = [IOError, OpenSSL::OpenSSLError, SystemCallError,
                          RUBY_ENGINE == "jruby" ? java.lang.NullPointerException : nil].compact.freeze
 
-      def parse_frame(type, channel_id, buf) # rubocop:disable Metrics/MethodLength, Metrics/CyclomaticComplexity
+      READ_BUFFER_SIZE = 64 * 1024
+
+      # Only CRuby has a GVL to keep. On JRuby write_nonblock even deadlocks, switching
+      # the socket to non-blocking waits for the read loop's blocking read to finish.
+      GVL = RUBY_ENGINE == "ruby"
+
+      # Move the unconsumed bytes, from pos, to the start of the buffer and read from
+      # the socket until at least min_bytes are buffered. The buffer is modified in
+      # place and never grows past buf_size, so it's never reallocated.
+      # @return [nil]
+      def fill_read_buffer(socket, buf, pos, min_bytes, buf_size, chunk)
+        buf.bytesplice(0, pos, "") if pos.positive?
+        @reading = true
+        while buf.bytesize < min_bytes
+          socket.readpartial(buf_size - buf.bytesize, chunk)
+          buf << chunk
+          @reads += 1 # tells the heartbeat monitor the broker is alive
+        end
+        @reading = false
+        nil
+      end
+
+      def parse_frame(type, channel_id, buf) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength, Metrics/CyclomaticComplexity
         channel = @channels[channel_id]
         case type
         when 1 # method frame
-          class_id, method_id = buf.unpack("S> S>")
+          class_id = buf.unpack1("S>")
+          method_id = buf.unpack1("S>", offset: 2)
           case class_id
           when 10 # connection
             raise Error, "Unexpected channel id #{channel_id} for Connection frame" if channel_id != 0
@@ -290,7 +352,7 @@ module AMQP
             case method_id
             when 50 # connection#close
               code, text_len = buf.unpack("@4 S> C")
-              text = buf.byteslice(7, text_len).force_encoding("utf-8")
+              text = buf.byteslice(7, text_len).force_encoding(Encoding::UTF_8)
               error_class_id, error_method_id = buf.byteslice(7 + text_len, 4).unpack("S> S>")
               @closed = [code, text, error_class_id, error_method_id]
               @channels.each_value { |ch| ch.closed!(:connection, code, text, error_class_id, error_method_id) }
@@ -305,7 +367,7 @@ module AMQP
               return false
             when 60 # connection#blocked
               reason_len = buf.getbyte(4)
-              reason = buf.byteslice(5, reason_len).force_encoding("utf-8")
+              reason = buf.byteslice(5, reason_len).force_encoding(Encoding::UTF_8)
               @blocked = reason
               @on_blocked.call(reason)
             when 61 # connection#unblocked
@@ -321,7 +383,7 @@ module AMQP
               channel.reply [:channel_open_ok]
             when 40 # channel#close
               reply_code, reply_text_len = buf.unpack("@4 S> C")
-              reply_text = buf.byteslice(7, reply_text_len).force_encoding("utf-8")
+              reply_text = buf.byteslice(7, reply_text_len).force_encoding(Encoding::UTF_8)
               classid, methodid = buf.byteslice(7 + reply_text_len, 4).unpack("S> S>")
               @channels_lock.synchronize do
                 channel = @channels.delete(channel_id)
@@ -349,7 +411,7 @@ module AMQP
             case method_id
             when 11 # declare-ok
               queue_name_len = buf.getbyte(4)
-              queue_name = buf.byteslice(5, queue_name_len).force_encoding("utf-8")
+              queue_name = buf.byteslice(5, queue_name_len).force_encoding(Encoding::UTF_8)
               message_count, consumer_count = buf.byteslice(5 + queue_name_len, 8).unpack("L> L>")
               channel.reply [:queue_declare_ok, queue_name, message_count, consumer_count]
             when 21 # bind-ok
@@ -370,51 +432,53 @@ module AMQP
               channel.reply [:basic_qos_ok]
             when 21 # consume-ok
               tag_len = buf.getbyte(4)
-              tag = buf.byteslice(5, tag_len).force_encoding("utf-8")
+              tag = buf.byteslice(5, tag_len).force_encoding(Encoding::UTF_8)
               channel.reply [:basic_consume_ok, tag]
             when 30 # cancel
               tag_len = buf.getbyte(4)
-              tag = buf.byteslice(5, tag_len).force_encoding("utf-8")
+              tag = buf.byteslice(5, tag_len).force_encoding(Encoding::UTF_8)
               no_wait = buf.getbyte(5 + tag_len) == 1
               channel.cancel_consumer(tag)
-              write_bytes FrameBytes.basic_cancel_ok(@id, tag) unless no_wait
+              write_bytes FrameBytes.basic_cancel_ok(channel_id, tag) unless no_wait
             when 31 # cancel-ok
               tag_len = buf.getbyte(4)
-              tag = buf.byteslice(5, tag_len).force_encoding("utf-8")
+              tag = buf.byteslice(5, tag_len).force_encoding(Encoding::UTF_8)
               channel.reply [:basic_cancel_ok, tag]
             when 50 # return
               reply_code, reply_text_len = buf.unpack("@4 S> C")
               pos = 7
-              reply_text = buf.byteslice(pos, reply_text_len).force_encoding("utf-8")
+              reply_text = buf.byteslice(pos, reply_text_len).force_encoding(Encoding::UTF_8)
               pos += reply_text_len
               exchange_len = buf.getbyte(pos)
               pos += 1
-              exchange = buf.byteslice(pos, exchange_len).force_encoding("utf-8")
+              exchange = buf.byteslice(pos, exchange_len).force_encoding(Encoding::UTF_8)
               pos += exchange_len
               routing_key_len = buf.getbyte(pos)
               pos += 1
-              routing_key = buf.byteslice(pos, routing_key_len).force_encoding("utf-8")
+              routing_key = buf.byteslice(pos, routing_key_len).force_encoding(Encoding::UTF_8)
               channel.message_returned(reply_code, reply_text, exchange, routing_key)
             when 60 # deliver
               ctag_len = buf.getbyte(4)
-              consumer_tag = buf.byteslice(5, ctag_len).force_encoding("utf-8")
+              consumer_tag = buf.byteslice(5, ctag_len).force_encoding(Encoding::UTF_8)
               pos = 5 + ctag_len
-              delivery_tag, redelivered, exchange_len = buf.byteslice(pos, 10).unpack("Q> C C")
+              delivery_tag = buf.unpack1("Q>", offset: pos)
+              redelivered = buf.getbyte(pos + 8)
+              exchange_len = buf.getbyte(pos + 9)
               pos += 8 + 1 + 1
-              exchange = buf.byteslice(pos, exchange_len).force_encoding("utf-8")
+              exchange = buf.byteslice(pos, exchange_len).force_encoding(Encoding::UTF_8)
               pos += exchange_len
               rk_len = buf.getbyte(pos)
               pos += 1
-              routing_key = buf.byteslice(pos, rk_len).force_encoding("utf-8")
+              routing_key = buf.byteslice(pos, rk_len).force_encoding(Encoding::UTF_8)
               channel.message_delivered(consumer_tag, delivery_tag, redelivered == 1, exchange, routing_key)
             when 71 # get-ok
               delivery_tag, redelivered, exchange_len = buf.unpack("@4 Q> C C")
               pos = 14
-              exchange = buf.byteslice(pos, exchange_len).force_encoding("utf-8")
+              exchange = buf.byteslice(pos, exchange_len).force_encoding(Encoding::UTF_8)
               pos += exchange_len
               routing_key_len = buf.getbyte(pos)
               pos += 1
-              routing_key = buf.byteslice(pos, routing_key_len).force_encoding("utf-8")
+              routing_key = buf.byteslice(pos, routing_key_len).force_encoding(Encoding::UTF_8)
               # pos += routing_key_len
               # message_count = buf.byteslice(pos, 4).unpack1("L>")
               channel.message_delivered(nil, delivery_tag, redelivered == 1, exchange, routing_key)
@@ -449,11 +513,9 @@ module AMQP
           else raise Error::UnsupportedMethodFrame.new class_id, method_id
           end
         when 2 # header
-          body_size = buf.unpack1("@4 Q>")
+          body_size = buf.unpack1("Q>", offset: 4)
           properties = Properties.decode(buf, 12)
           channel.header_delivered body_size, properties
-        when 3 # body
-          channel.body_delivered buf
         when 8 # heartbeat
           handle_server_heartbeat(channel_id)
         else raise Error::UnsupportedFrameType, type
@@ -461,6 +523,8 @@ module AMQP
         true
       end
 
+      # Track the last write, heartbeats only have to be sent when nothing else is.
+      # Reads don't count, the broker only sees what the client sends.
       def update_last_activity
         return unless @heartbeat&.positive?
 
@@ -473,33 +537,63 @@ module AMQP
         raise Error::ConnectionClosed.new(501, "Heartbeat frame received on non-zero channel #{channel_id}")
       end
 
-      # Start the heartbeat background thread (called from connection#tune)
+      # Start the heartbeat background threads. Sending and watching are separate, as
+      # a write can get stuck on a broker that's gone, which is what to watch for.
       def start_heartbeats(period)
+        start_heartbeat_thread("heartbeat") { send_heartbeats(period / 2.0) }
+        start_heartbeat_thread("heartbeat_monitor") { monitor_broker(period) }
+      end
+
+      def start_heartbeat_thread(role)
         t = Thread.new do
           Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
-          interval = period / 2.0
-          loop do
-            sleep interval
-            break if @closed
-            next if @socket.nil?
-
-            now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-            # If we haven't sent anything recently, send a heartbeat
-            next unless now - @last_activity_time >= interval
-
-            begin
-              send_heartbeat
-            rescue Error => e
-              warn "AMQP-Client heartbeat send failed: #{e.inspect}"
-              break
-            end
-          end
+          yield
         end
-        t.name = thread_name(role: "heartbeat")
+        t.name = thread_name(role:)
+      end
+
+      # Sends a heartbeat when nothing else has been sent recently
+      def send_heartbeats(interval)
+        loop do
+          sleep interval
+          break if @closed
+
+          now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          send_heartbeat if now - @last_activity_time >= interval
+        end
+      rescue Error => e
+        warn "AMQP-Client heartbeat send failed: #{e.inspect}" unless @closed
       end
 
       def send_heartbeat
         write_bytes FrameBytes.heartbeat
+      end
+
+      # The broker sends something at least every half timeout, so when nothing arrives
+      # for four of them (two heartbeat timeouts) it's gone. Only counts while the read
+      # loop is reading: a callback, or a reply waiting for a blocked publish, can keep it
+      # from seeing what the broker sends. A connection that's closing has no such excuse.
+      def monitor_broker(period)
+        reads = nil
+        silent_intervals = 0
+        loop do
+          sleep period / 2.0
+          break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
+
+          current = @reads
+          silent_intervals = (@reading || @closed) && current == reads ? silent_intervals + 1 : 0
+          reads = current
+          break heartbeat_timeout(period) if silent_intervals == 4
+        end
+      end
+
+      # Shutting down the socket makes the read loop, and any write blocked on the
+      # socket, fail with the reason, closing the connection as usual
+      def heartbeat_timeout(period)
+        @closed ||= [400, "heartbeat timeout, nothing received from the broker for #{period * 2} s"]
+        @socket.to_io.shutdown(Socket::SHUT_RDWR)
+      rescue *READ_EXCEPTIONS
+        nil # the read loop already closed the socket
       end
 
       def expect(expected_frame_type)
@@ -542,6 +636,14 @@ module AMQP
         raise Error, "Could not open a socket: #{e.message}"
       end
 
+      # @return [String] "local -> remote", e.g. "10.0.0.5:47182 -> 10.0.0.9:5672"
+      def address_pair(socket)
+        io = socket.to_io
+        "#{io.local_address.inspect_sockaddr} -> #{io.remote_address.inspect_sockaddr}"
+      rescue SystemCallError
+        SecureRandom.hex(4)
+      end
+
       # Negotiate a connection
       # @return [Array<Integer, Integer, Integer>] channel_max, frame_max, heartbeat
       def establish(socket, user, password, vhost, options)
@@ -554,11 +656,14 @@ module AMQP
             # The 7-byte frame header may arrive split across reads (seen on JRuby); buffer it
             # fully before unpacking, else frame_size is nil and frame_end below fails on nil.
             buf << socket.readpartial(4096) while buf.bytesize < 7
+            type, channel_id, frame_size = buf.unpack(FrameBytes::HEADER)
+            # The rest of the frame may be split too. Frames are at most 4096 bytes until connection.tune,
+            # a larger size means that it isn't an AMQP broker, and fails the frame end check below.
+            buf << socket.readpartial(4096) while frame_size <= 4096 && buf.bytesize < frame_size + 8
           rescue *READ_EXCEPTIONS => e
             raise Error, "Could not establish AMQP connection: #{e.message}"
           end
 
-          type, channel_id, frame_size = buf.unpack("C S> L>")
           frame_end = buf.getbyte(frame_size + 7)
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
 
@@ -571,7 +676,7 @@ module AMQP
 
               case method_id
               when 10 # connection#start
-                conn_name = options[:connection_name] || $PROGRAM_NAME
+                conn_name = options[:connection_name] || @name || program_name
                 properties = CLIENT_PROPERTIES.merge({ connection_name: conn_name })
                 socket.write FrameBytes.connection_start_ok "\u0000#{user}\u0000#{password}", properties
               when 30 # connection#tune
@@ -580,7 +685,6 @@ module AMQP
                 channel_max = [channel_max, options.fetch(:channel_max, 2048).to_i].min
                 frame_max = [frame_max, options.fetch(:frame_max, 131_072).to_i].min
                 heartbeat = [heartbeat, options.fetch(:heartbeat, 0).to_i].min
-                start_heartbeats(heartbeat) if heartbeat.positive?
                 socket.write FrameBytes.connection_tune_ok(channel_max, frame_max, heartbeat)
                 socket.write FrameBytes.connection_open(vhost)
               when 41 # connection#open-ok
@@ -624,6 +728,18 @@ module AMQP
         warn "AMQP-Client could not enable TCP keepalive on socket. #{e.inspect}"
       end
 
+      PROGRAM_NAME = $PROGRAM_NAME.dup.freeze
+      private_constant :PROGRAM_NAME
+
+      # The default connection name, Ractors other than the main one can't read global variables so they get
+      # $PROGRAM_NAME as it was when the library was loaded
+      # @return [String]
+      def program_name
+        $PROGRAM_NAME
+      rescue Ractor::IsolationError
+        PROGRAM_NAME
+      end
+
       # Fetch the AMQP port number from ENV
       # @return [Integer] A port number
       # @return [nil] When the environment variable AMQP_PORT isn't set
@@ -641,7 +757,7 @@ module AMQP
           exchange_exchange_bindings: true,
           "basic.nack": true,
           "connection.blocked": true
-        },
+        }.freeze,
         product: "amqp-client.rb",
         platform: RUBY_DESCRIPTION,
         version: VERSION,

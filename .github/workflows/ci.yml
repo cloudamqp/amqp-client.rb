@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ruby
@@ -23,10 +23,11 @@ jobs:
         run: bundle exec rake rubocop
 
   lavinmq-tests:
-    name: LavinMQ / ${{ matrix.ruby }}
+    name: LavinMQ / ${{ matrix.ruby }}${{ matrix.default-gems == 'latest' && ' / latest json, openssl' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
+      BUNDLE_WITHOUT: ${{ matrix.default-gems == 'latest' && 'benchmark rubocop' || 'benchmark default_gems rubocop' }}
       RUN_LAVINMQ_FLOW_CONTROL_TESTS: "1"
     strategy:
       fail-fast: false
@@ -35,14 +36,20 @@ jobs:
           - "3.3"
           - "3.4"
           - "4.0"
+          - "4.1.0-preview1"
+          - jruby
+          - truffleruby
+        # A key of its own, or include would turn the 3.3 job into the latest one
+        default-gems:
+          - shipped
         include:
-          - ruby: jruby
-          - ruby: truffleruby
+          - ruby: "3.3"
+            default-gems: latest
     steps:
       - name: Install LavinMQ
-        uses: cloudamqp/lavinmq-action@df2d45f4374c5afe2d536fd78c26c4e394315035 # v1.1.0
+        uses: cloudamqp/lavinmq-action@dbbcfa93ea302d74041c1e93a6d528f35dfd29d0 # v1.1.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}
@@ -56,9 +63,11 @@ jobs:
         run: bundle exec rake
 
   lavinmq-tls:
-    name: LavinMQ TLS / ${{ matrix.ruby }}
+    name: LavinMQ TLS / ${{ matrix.ruby }}${{ matrix.default-gems == 'latest' && ' / latest json, openssl' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      BUNDLE_WITHOUT: ${{ matrix.default-gems == 'latest' && 'benchmark rubocop' || 'benchmark default_gems rubocop' }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,11 +75,17 @@ jobs:
           - "ruby"
           - "jruby"
           - "truffleruby"
+        # A key of its own, or include would turn the 3.3 job into the latest one
+        default-gems:
+          - shipped
+        include:
+          - ruby: "3.3"
+            default-gems: latest
     steps:
       - name: Install LavinMQ
-        uses: cloudamqp/lavinmq-action@df2d45f4374c5afe2d536fd78c26c4e394315035 # v1.1.0
+        uses: cloudamqp/lavinmq-action@dbbcfa93ea302d74041c1e93a6d528f35dfd29d0 # v1.1.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}
@@ -87,6 +102,8 @@ jobs:
     name: LavinMQ / macOS
     runs-on: macos-latest
     timeout-minutes: 10
+    env:
+      BUNDLE_WITHOUT: benchmark default_gems rubocop
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +120,7 @@ jobs:
       - name: Start LavinMQ
         run: brew services start lavinmq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}
@@ -115,6 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
+      BUNDLE_WITHOUT: benchmark default_gems rubocop
       RUN_RABBITMQ_CONNECTION_BLOCKED_TESTS: ${{ matrix.connection_blocked_tests }}
     strategy:
       fail-fast: false
@@ -125,6 +143,7 @@ jobs:
           - "3.3"
           - "3.4"
           - "4.0"
+          - "4.1.0-preview1"
         include:
           - ruby: jruby
             allow-failure: false
@@ -142,7 +161,7 @@ jobs:
       - name: Verify RabbitMQ started correctly
         run: while true; do sudo rabbitmq-diagnostics status 2>/dev/null && break; echo -n .; sleep 2; done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}
@@ -161,6 +180,8 @@ jobs:
     name: RabbitMQ TLS / ${{ matrix.ruby }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      BUNDLE_WITHOUT: benchmark default_gems rubocop
     strategy:
       fail-fast: false
       matrix:
@@ -176,7 +197,7 @@ jobs:
       - name: Install RabbitMQ
         run: sudo apt-get update && sudo apt-get install -y rabbitmq-server
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}
@@ -193,6 +214,8 @@ jobs:
     name: RabbitMQ / macOS
     runs-on: macos-latest
     timeout-minutes: 10
+    env:
+      BUNDLE_WITHOUT: benchmark default_gems rubocop
     strategy:
       fail-fast: false
       matrix:
@@ -204,7 +227,7 @@ jobs:
       - name: Start RabbitMQ
         run: brew services start rabbitmq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
           ruby-version: ${{ matrix.ruby }}

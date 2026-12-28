@@ -101,17 +101,20 @@ amqp = AMQP::Client.new("amqp://localhost",
 #### Exclusive consumers
 
 Subscribing with `exclusive: true` raises `AMQP::Client::Error::AccessRefused`
-if the queue is already in exclusive use. Pass `exclusive: :wait` to get an
+if the queue is already in exclusive use. Pass `wait: true` to get an
 inactive consumer instead, which subscribes once the queue is released, e.g.
 when the previous process of a rolling deploy shuts down:
 
 ```ruby
-consumer = amqp.queue("jobs").subscribe(exclusive: :wait) { |msg| process(msg) }
+consumer = amqp.queue("jobs").subscribe(exclusive: true, wait: true) { |msg| process(msg) }
 consumer.active? # => false until the queue is released
 ```
 
+`wait: true` works without `exclusive: true` too, for a consumer that shares the
+queue with others once the exclusive consumer is gone.
+
 The client retries every `reconnect_interval` (default 1 second). A consumer
-subscribed with `exclusive: :wait` also waits like that if it's refused on
+subscribed with `wait: true` also waits like that if it's refused on
 reconnect, e.g. because another process took the queue while this one was
 disconnected. Any other consumer that can't be resubscribed after a reconnect
 is dropped, logged at error level, and its `on_cancel` is called:
@@ -164,7 +167,7 @@ client.default_content_type = "text/plain"  # Override for this instance
 
 #### Lifecycle logging and thread names
 
-Pass `?name=` in the connection URL to identify a client instance. The same identifier appears in both lifecycle log lines and `Thread#name` for every thread the library spawns:
+Pass `name:` or `?name=` in the connection URL to identify a client instance. `name:` wins if you give both. The name appears in lifecycle log lines, in `Thread#name` for every thread the library spawns, and as the connection name on the broker (unless you set `connection_name:`):
 
 ```ruby
 require "logger"
@@ -178,7 +181,7 @@ client.start
 #   "amqp.heartbeat[worker-1] broker:5672"  (when heartbeat > 0)
 ```
 
-Without `?name=`, threads use the shorter form (`amqp.read_loop broker:5672`) and the log prefix is plain `AMQP::Client:`. The `amqp` segment is kept short so `amqp.read_loop` (14 chars) still fits the 15-char `comm` field used by `ps -L` and `top -H`.
+Without a name, the log prefix is the socket's local and remote address, e.g. `AMQP::Client[10.0.0.5:47182 -> 10.0.0.9:5672]:`. RabbitMQ and LavinMQ use the same string to name the connection, so you can find it in the broker logs (unless NAT or a proxy is in between). Threads use the shorter form (`amqp.read_loop broker:5672`) and the broker connection name is `$PROGRAM_NAME`. The `amqp` segment is kept short so `amqp.read_loop` (14 chars) still fits the 15-char `comm` field used by `ps -L` and `top -H`.
 
 When `logger:` is not set, reconnect errors still go to stderr via `Kernel#warn` so existing behavior is preserved.
 
@@ -189,6 +192,28 @@ Each connection is driven by a single read loop, but consumer callbacks run on t
 The exception is AMQP flow control. If you publish faster than the broker accepts — or the broker raises a `connection.blocked` alarm (low memory or disk) — the socket write buffer fills and publishes block. Because acknowledgements are writes too, a consumer's acks then block behind the stalled publisher, its prefetch window fills, and deliveries stop. This affects every AMQP client, but it's most visible with high-prefetch manual-ack consumers such as LavinMQ and RabbitMQ streams.
 
 To stay decoupled, use a separate `AMQP::Client` (its own connection) for heavy publishing and another for consuming, and watch for back-pressure with `Connection#on_blocked`/`#on_unblocked`.
+
+#### Ractors
+
+Clients work in any Ractor. With a client per Ractor, consumers and publishers run in parallel instead of taking turns on the GVL:
+
+```ruby
+AMQP::Client.config.enable_builtin_codecs
+
+consumers = Array.new(4) do
+  Ractor.new do
+    client = AMQP::Client.new("amqp://localhost").start
+    client.queue("orders").subscribe(prefetch: 100) do |msg|
+      Order.process(msg.parse)
+    end
+    sleep
+  end
+end
+```
+
+Configure the client in the main Ractor, other Ractors use a frozen copy of the configuration that follows every change. A client, and its connection, can't be passed between Ractors, so give each Ractor its own.
+
+Parsers and coders have to be shareable to be used in other Ractors, the built-in ones are. Make a custom one shareable, e.g. with `Ractor.make_shareable(MsgPackParser)`, before registering it. Otherwise `AMQP::Client.new` raises an error naming it, outside the main Ractor.
 
 ### Low level API
 
@@ -245,6 +270,8 @@ Or install it yourself as:
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+
+The gem requires json and openssl without depending on them. Testing every version isn't reasonable, so CI tests with the latest and with the ones Ruby ships. The bundle has the latest. To test with the shipped ones, run `BUNDLE_WITHOUT="benchmark default_gems rubocop" bundle exec rake`.
 
 To install this gem onto your local machine, run `bundle exec rake install`.
 

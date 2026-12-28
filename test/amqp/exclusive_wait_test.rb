@@ -25,7 +25,7 @@ class ExclusiveWaitTest < Minitest::Test
 
   def test_subscribe_waits_until_queue_is_released
     holding = @queue.subscribe(exclusive: true) { |_msg| nil }
-    waiting = @client.queue(QUEUE).subscribe(exclusive: :wait) { |msg| @msgs << msg }
+    waiting = @client.queue(QUEUE).subscribe(exclusive: true, wait: true) { |msg| @msgs << msg }
 
     refute_predicate waiting, :active?
 
@@ -36,9 +36,21 @@ class ExclusiveWaitTest < Minitest::Test
     assert_predicate waiting, :active?
   end
 
+  def test_non_exclusive_consumer_can_wait_too
+    holding = @queue.subscribe(exclusive: true) { |_msg| nil }
+    waiting = Array.new(2) { @client.queue(QUEUE).subscribe(wait: true) { |msg| @msgs << msg } }
+
+    refute(waiting.any?(&:active?))
+
+    holding.cancel
+    500.times { waiting.all?(&:active?) ? break : sleep(0.01) }
+
+    assert(waiting.all?(&:active?))
+  end
+
   def test_waiting_consumer_can_be_cancelled
     @queue.subscribe(exclusive: true) { |_msg| nil }
-    waiting = @client.queue(QUEUE).subscribe(exclusive: :wait) { |msg| @msgs << msg }
+    waiting = @client.queue(QUEUE).subscribe(exclusive: true, wait: true) { |msg| @msgs << msg }
 
     waiting.cancel
 
@@ -48,7 +60,7 @@ class ExclusiveWaitTest < Minitest::Test
 
   def test_waiting_consumer_refused_on_reconnect_waits_until_queue_is_released
     restored = restart_client
-    consumer = @client.queue(QUEUE).subscribe(exclusive: :wait) { |msg| @msgs << msg }
+    consumer = @client.queue(QUEUE).subscribe(exclusive: true, wait: true) { |msg| @msgs << msg }
 
     holding = reconnect_after_queue_is_taken(restored)
 
@@ -78,7 +90,7 @@ class ExclusiveWaitTest < Minitest::Test
     @queue.subscribe(exclusive: true) { |_msg| nil }
     @client.stop
     @client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01, logger: Logger.new(nil)).start
-    @client.queue(QUEUE).subscribe(exclusive: :wait) { |msg| @msgs << msg }
+    @client.queue(QUEUE).subscribe(exclusive: true, wait: true) { |msg| @msgs << msg }
     retry_thread = Thread.list.find { |t| t.name == "amqp.consumer_retry" }
 
     # Keep the client disconnected, and wait for the retry thread to ask for a connection after

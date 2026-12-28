@@ -15,7 +15,7 @@ module AMQP
         @basic_consume_args = settings.fetch(:basic_consume_args)
         @prefetch = settings.fetch(:prefetch)
         @consume_ok = settings.fetch(:consume_ok)
-        @wait_for_exclusive_use = settings.fetch(:wait_for_exclusive_use)
+        @wait = settings.fetch(:wait)
         @block = block
         @closed = false
       end
@@ -54,10 +54,10 @@ module AMQP
         @channel_id = channel_id
       end
 
-      # True if subscribed with `exclusive: :wait`, to wait while its queue is in exclusive use
+      # True if subscribed with `wait: true`, to wait while its queue is in exclusive use
       # @api private
-      def wait_for_exclusive_use?
-        @wait_for_exclusive_use
+      def wait?
+        @wait
       end
 
       # Mark the consumer as waiting for its queue to stop being in exclusive use

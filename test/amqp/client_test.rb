@@ -6,14 +6,21 @@ require "stringio"
 
 # Specs that does not use connection setup/teardown (see client_lifecycle_test.rb)
 class AMQPClientLifecycleTest < Minitest::Test
-  def wait_for_log(io, pattern, timeout: 2) # rubocop:disable Naming/PredicateMethod
+  # Waits for a line that another thread logs, such as the supervisor. A busy CI runner
+  # can keep a thread from running for seconds, so the wait is long, and the log is
+  # checked once more when a sleep overran the deadline.
+  def wait_for_log(io, pattern, timeout: 10) # rubocop:disable Naming/PredicateMethod
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
-    until Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-      return true if io.string.match?(pattern)
+    until io.string.match?(pattern)
+      return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 
       sleep 0.01
     end
-    false
+    true
+  end
+
+  def thread_dump(threads)
+    threads.map { |t| "#{t.name} #{t.status}\n  #{t.backtrace&.first(8)&.join("\n  ")}" }.join("\n")
   end
 
   def test_that_it_has_a_version_number
@@ -54,6 +61,99 @@ class AMQPClientLifecycleTest < Minitest::Test
     assert client
   end
 
+  def test_stop_closes_connection_borrowed_by_another_thread
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    borrowed = Queue.new
+    release = Queue.new
+    borrower = Thread.new do
+      client.with_connection do |conn|
+        borrowed << conn
+        release.pop
+      end
+    end
+    conn = borrowed.pop
+    client.stop
+
+    assert_predicate conn, :closed?
+  ensure
+    release << true
+    borrower&.join
+  end
+
+  # E.g. a process shutting down while the broker is unreachable, it can take the
+  # whole connect_timeout until the connect fails
+  def test_stop_does_not_wait_for_a_reconnect
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
+    connecting = Queue.new
+    release = Queue.new
+    connect = client.method(:connect)
+    stopper = nil
+    late_conn = nil
+    client.stub(:connect, lambda { |**opts|
+      connecting << true
+      release.pop
+      late_conn = connect.call(**opts)
+    }) do
+      client.with_connection(&:close)
+      connecting.pop
+      stopper = Thread.new { client.stop }
+
+      assert stopper.join(5), "stop waited for the reconnect"
+      supervisor = client.instance_variable_get(:@supervisor)
+      release << true
+
+      assert supervisor.join(5), "supervisor still running"
+      assert_predicate late_conn, :closed?
+    end
+  ensure
+    release << true
+    stopper&.join
+  end
+
+  def test_stop_ends_the_wait_between_reconnects
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 60).start
+    failed = Queue.new
+    client.stub(:connect, lambda { |**|
+      failed << true
+      raise AMQP::Client::Error, "broker down"
+    }) do
+      client.with_connection(&:close)
+      failed.pop
+      client.stop
+
+      assert client.instance_variable_get(:@supervisor).join(5), "supervisor still waiting to reconnect"
+    end
+  end
+
+  def test_restart_while_the_old_supervisor_is_connecting
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
+    old_supervisor = client.instance_variable_get(:@supervisor)
+    connecting = Queue.new
+    release = Queue.new
+    connect = client.method(:connect)
+    client.stub(:connect, lambda { |**opts|
+      if Thread.current == old_supervisor
+        connecting << true
+        release.pop
+      end
+      connect.call(**opts)
+    }) do
+      client.with_connection(&:close)
+      connecting.pop
+      client.stop
+      client.start
+      conn = client.with_connection { _1 }
+      release << true
+
+      assert old_supervisor.join(5), "old supervisor still running"
+      assert_same(conn, client.with_connection { _1 })
+      refute_predicate conn, :closed?
+    end
+  ensure
+    release << true
+    client&.stop
+  end
+
   def test_set_connection_name
     skip "slow, polls HTTP mgmt API"
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", connection_name: "foobar")
@@ -91,12 +191,16 @@ class AMQPClientLifecycleTest < Minitest::Test
     logger = Logger.new(io)
     logger.formatter = ->(severity, _time, _progname, msg) { "#{severity} #{msg}\n" }
 
+    threads = Thread.list
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", logger:).start
-    client.with_connection { _1 } # wait until supervisor's read_loop is engaged
     client.stop
+    # The supervisor thread logs the disconnect, if it never does, show where that thread is
+    message = -> { "missing disconnected log: #{io.string.inspect}\n#{thread_dump(Thread.list - threads)}" }
 
-    assert wait_for_log(io, /^INFO AMQP::Client: connected$/), "missing connected log: #{io.string.inspect}"
-    assert wait_for_log(io, /^WARN AMQP::Client: disconnected$/), "missing disconnected log: #{io.string.inspect}"
+    address = /\[\S+:\d+ -> \S+:\d+\]/
+
+    assert wait_for_log(io, /^INFO AMQP::Client#{address}: connected$/), "missing connected log: #{io.string.inspect}"
+    assert wait_for_log(io, /^WARN AMQP::Client#{address}: disconnected$/), message
   end
 
   def test_logger_prefix_includes_name_from_uri
@@ -110,5 +214,81 @@ class AMQPClientLifecycleTest < Minitest::Test
 
     assert wait_for_log(io, /AMQP::Client\[my-worker\]: connected/),
            "missing named connect log: #{io.string.inspect}"
+  end
+
+  def test_logger_prefix_uses_name_keyword_over_uri
+    io = StringIO.new
+    logger = Logger.new(io)
+    logger.formatter = ->(severity, _time, _progname, msg) { "#{severity} #{msg}\n" }
+
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}?name=from-uri", name: "from-kwarg", logger:).start
+    client.with_connection { _1 }
+    client.stop
+
+    assert wait_for_log(io, /AMQP::Client\[from-kwarg\]: connected/),
+           "missing named connect log: #{io.string.inspect}"
+  end
+
+  def test_log_name_is_the_socket_address_pair_without_name
+    connection = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").connect
+
+    assert_match(/\A\S+:\d+ -> \S+:\d+\z/, connection.log_name)
+  ensure
+    connection&.close
+  end
+
+  def test_empty_name_falls_back_to_address_and_program_name
+    assert_equal $PROGRAM_NAME, sent_connection_name("amqp://#{TEST_AMQP_HOST}?name=", name: "")
+    connection = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}?name=").connect
+
+    assert_match(/ -> /, connection.log_name)
+  ensure
+    connection&.close
+  end
+
+  def test_connection_reads_name_from_uri
+    connection = AMQP::Client::Connection.new("amqp://#{TEST_AMQP_HOST}?name=raw-1")
+
+    assert_equal "raw-1", connection.log_name
+  ensure
+    connection&.close
+  end
+
+  def test_name_must_be_a_string
+    error = assert_raises(ArgumentError) { AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", name: :worker) }
+
+    assert_match(/Symbol/, error.message)
+  end
+
+  def test_connection_name_must_be_a_string
+    error = assert_raises(ArgumentError) { AMQP::Client::Connection.new("amqp://#{TEST_AMQP_HOST}", name: 123) }
+
+    assert_match(/Integer/, error.message)
+  end
+
+  def test_connection_name_defaults_to_name
+    assert_equal "worker-1", sent_connection_name("amqp://#{TEST_AMQP_HOST}?name=worker-1")
+    assert_equal "worker-2", sent_connection_name("amqp://#{TEST_AMQP_HOST}", name: "worker-2")
+  end
+
+  def test_connection_name_wins_over_name_and_falls_back_to_program_name
+    assert_equal "explicit", sent_connection_name("amqp://#{TEST_AMQP_HOST}?name=worker-3",
+                                                  connection_name: "explicit")
+    assert_equal $PROGRAM_NAME, sent_connection_name("amqp://#{TEST_AMQP_HOST}")
+  end
+
+  private
+
+  def sent_connection_name(uri, **)
+    original = AMQP::Client::FrameBytes.method(:connection_start_ok)
+    sent = nil
+    spy = lambda do |response, properties|
+      sent = properties[:connection_name]
+      original.call(response, properties)
+    end
+    AMQP::Client::FrameBytes.stub(:connection_start_ok, spy) do
+      AMQP::Client.new(uri, **).connect.close
+    end
+    sent
   end
 end
