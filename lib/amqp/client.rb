@@ -115,15 +115,15 @@ module AMQP
     def stop
       return if @stopped && !@supervisor_started
 
-      conn = @lifecycle_lock.synchronize do
+      conn, supervisor = @lifecycle_lock.synchronize do
         @stopped = true
         signal_stop(@stop_signal) if @stop_signal
-        @conn
+        [@conn, @supervisor] # another thread can start the client again meanwhile
       end
       return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
 
       conn.close
-      @supervisor.join unless Thread.current == @supervisor
+      supervisor.join unless Thread.current == supervisor
       nil
     end
 
