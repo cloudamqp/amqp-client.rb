@@ -68,7 +68,13 @@ class AMQPHeartbeatTest < Minitest::Test
   # Nothing is read while a callback runs on the read loop, which doesn't mean that
   # the broker is silent
   def test_connection_stays_open_during_a_slow_callback
-    server, broker = fake_broker { |socket| send_blocked(socket) }
+    server, broker = fake_broker do |socket|
+      send_blocked(socket)
+      loop do
+        sleep 0.4
+        socket.write heartbeat_frame
+      end
+    end
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
     called = Queue.new
     connection.on_blocked do
@@ -106,6 +112,29 @@ class AMQPHeartbeatTest < Minitest::Test
 
     assert publisher.join(10), "The publish didn't finish"
     refute_predicate connection, :closed?
+  ensure # rubocop:disable Minitest/SkipEnsure
+    broker&.kill&.join
+    server&.close
+  end
+
+  def test_connection_closes_when_the_broker_goes_silent_while_a_reply_waits
+    skip "polling a socket during a blocked write hangs on JRuby" if RUBY_ENGINE == "jruby"
+
+    server, broker = fake_broker(channels: 1) do |socket|
+      sleep 0.5 # let the publish fill the socket
+      socket.write method_frame(60, 30, "\x03tag\x00", 1) # basic.cancel
+      sleep
+    end
+    connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
+    channel = connection.channel
+    publisher = Thread.new do
+      channel.basic_publish("x" * 32_000_000, exchange: "", routing_key: "q")
+    rescue AMQP::Client::Error => e
+      e
+    end
+
+    assert publisher.join(10), "The publish is still blocked"
+    assert_match(/heartbeat timeout/, publisher.value.message)
   ensure # rubocop:disable Minitest/SkipEnsure
     broker&.kill&.join
     server&.close
