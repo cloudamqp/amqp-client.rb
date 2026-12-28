@@ -68,6 +68,23 @@ class ChannelTest < Minitest::Test
   # deadlocked (caught here by Timeout); after it, ChannelClosed is raised at
   # once. This race surfaces on truffleruby, whose threads run truly in
   # parallel, far more often than on MRI.
+  def test_connection_survives_a_delivery_and_a_reply_to_a_closed_channel
+    connection = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").connect
+    closed = connection.channel
+    q = closed.queue_declare("")
+    closed.basic_consume(q.queue_name) { nil }
+    closed.closed!(:channel, 200, "", 0, 0) # as when closing, before the broker knows about it
+    closed.reply([:queue_purge_ok, 0])
+
+    ch = connection.channel
+    ch.basic_publish("late", exchange: "", routing_key: q.queue_name)
+    5.times { ch.basic_qos(1) }
+
+    refute_predicate connection, :closed?
+  ensure
+    connection&.close
+  end
+
   def test_wait_for_confirms_raises_when_channel_closed_before_waiting
     channel = AMQP::Client::Connection::Channel.new(FakeConnection.new, 1)
     channel.confirm_select(no_wait: true)

@@ -10,6 +10,7 @@
 - Improved: Publishing writes the body as is, instead of first copying it into a body frame
 - Fixed: Connecting failed with `UnexpectedFrameEnd` when the network split a frame of the handshake between two reads
 - Fixed: `Client#stop` didn't close the connection while another thread was using it (e.g. mid-publish), or right after `#start`, leaving it open with its consumers, which kept e.g. an exclusive consumer from being taken over (#136). `#stop` now always closes the connection, and returns once the supervisor has exited
+- Fixed: A message or reply that arrived for a channel that had just been closed by the client, or by `Connection#close`, ended the read loop, which dropped the whole connection without a word. `Connection#close` could then raise `ConnectionClosed`
 
 ## [2.3.0] - 2026-12-28
 
