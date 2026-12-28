@@ -19,7 +19,7 @@ Lint/UselessConstantScoping:
 # Offense count: 44
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes.
 Metrics/AbcSize:
-  Max: 162
+  Max: 159
 
 # Offense count: 1
 # Configuration parameters: CountBlocks, CountModifierForms.
@@ -29,7 +29,7 @@ Metrics/BlockNesting:
 # Offense count: 10
 # Configuration parameters: CountComments, CountAsOne.
 Metrics/ClassLength:
-  Max: 519
+  Max: 522
 
 # Offense count: 11
 # Configuration parameters: AllowedMethods, AllowedPatterns.
