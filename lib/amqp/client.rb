@@ -117,7 +117,7 @@ module AMQP
 
       conn = @lifecycle_lock.synchronize do
         @stopped = true
-        @stop_signal&.close
+        signal_stop(@stop_signal) if @stop_signal
         @conn
       end
       return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
@@ -722,6 +722,13 @@ module AMQP
       end
     end
 
+    def signal_stop(stop_signal)
+      return if stop_signal.closed?
+
+      stop_signal << true # wakes the supervisor, on TruffleRuby closing doesn't end a pop with a timeout
+      stop_signal.close
+    end
+
     # Connects, and publishes the connection unless stopped meanwhile. #stop takes the same
     # lock, so it either sees the connection and closes it, or it's closed here.
     # @return [Connection, nil] nil when stopped
@@ -772,7 +779,7 @@ module AMQP
       @lifecycle_lock.synchronize do
         @stopped = true
         @conn = nil
-        stop_signal.close
+        signal_stop(stop_signal)
       end
       log_give_up(reconnect_attempts, err)
       run_on_failed_hook(err)
