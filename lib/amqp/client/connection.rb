@@ -260,6 +260,8 @@ module AMQP
       rescue *READ_EXCEPTIONS => e
         @closed ||= [400, "read error: #{e.message}"]
         nil # ignore read errors
+      rescue Error::ConnectionClosed
+        nil # a reply couldn't be written, as the connection was closed meanwhile
       ensure
         @closed ||= [400, "unknown"]
         @replies.close
@@ -529,9 +531,9 @@ module AMQP
       end
 
       # The broker sends something at least every half timeout, so when nothing arrives
-      # for four of them (two heartbeat timeouts) it's gone. Only counts while the read
-      # loop is reading: a callback, or a reply waiting for a blocked publish, can keep it
-      # from seeing what the broker sends. A connection that's closing has no such excuse.
+      # for four of them (two heartbeat timeouts) it's gone. A callback, or a reply waiting
+      # for a blocked publish, can keep the read loop from seeing what the broker sends, so
+      # what's left unread in the socket counts too, unless the connection is closing.
       def monitor_broker(period)
         reads = nil
         silent_intervals = 0
@@ -540,10 +542,18 @@ module AMQP
           break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
 
           current = @reads
-          silent_intervals = (@reading || @closed) && current == reads ? silent_intervals + 1 : 0
+          silent_intervals = current == reads && (@reading || @closed || !unread_data?) ? silent_intervals + 1 : 0
           reads = current
           break heartbeat_timeout(period) if silent_intervals == 4
         end
+      end
+
+      def unread_data?
+        return true if RUBY_ENGINE == "jruby" # polling hangs there while a write is blocked
+
+        !@socket.to_io.wait_readable(0).nil?
+      rescue *READ_EXCEPTIONS
+        true # the read loop just closed the socket
       end
 
       # Shutting down the socket makes the read loop, and any write blocked on the
