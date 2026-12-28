@@ -568,10 +568,15 @@ module AMQP
           break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
 
           current = @reads
-          silent_intervals = (@reading || @closed) && current == reads ? silent_intervals + 1 : 0
+          silent_intervals = (@closed || reading?) && current == reads ? silent_intervals + 1 : 0
           reads = current
           break heartbeat_timeout(period) if silent_intervals == 4
         end
+      end
+
+      # On JRuby a write blocked on a full socket holds up the reads too
+      def reading?
+        @reading && !(RUBY_ENGINE == "jruby" && @write_lock.locked?)
       end
 
       # Shutting down the socket makes the read loop, and any write blocked on the

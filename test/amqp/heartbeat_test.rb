@@ -32,6 +32,8 @@ class AMQPHeartbeatTest < Minitest::Test
   # A publish stuck on a full socket holds the write lock, and the monitoring
   # mustn't wait for it, or it never notices that the broker is gone
   def test_stuck_publish_fails_when_the_broker_goes_silent
+    skip "a blocked write also blocks reads on JRuby" if RUBY_ENGINE == "jruby"
+
     server, broker = silent_broker(channels: 1)
     channel = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect.channel
     publisher = Thread.new do
@@ -44,13 +46,15 @@ class AMQPHeartbeatTest < Minitest::Test
 
     assert_kind_of AMQP::Client::Error::ConnectionClosed, publisher.value
     assert_match "heartbeat timeout", publisher.value.message
-  ensure
+  ensure # rubocop:disable Minitest/SkipEnsure
     broker&.kill&.join
     server&.close
   end
 
   # A heartbeat can be what gets stuck, when earlier writes just filled the socket
   def test_connection_closes_when_a_heartbeat_is_stuck
+    skip "a blocked write also blocks reads on JRuby" if RUBY_ENGINE == "jruby"
+
     server, broker = silent_broker
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
     connection.stub(:send_heartbeat, -> { connection.write_bytes("x" * 32_000_000) }) do
@@ -60,7 +64,7 @@ class AMQPHeartbeatTest < Minitest::Test
 
     error = assert_raises(AMQP::Client::Error::ConnectionClosed) { connection.channel }
     assert_match "heartbeat timeout", error.message
-  ensure
+  ensure # rubocop:disable Minitest/SkipEnsure
     broker&.kill&.join
     server&.close
   end
