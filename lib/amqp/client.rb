@@ -688,7 +688,7 @@ module AMQP
       resubscribe_all(conn, @consumers.values, dropped)
       retry_waiting_consumers unless @consumers.values.all?(&:active?)
       run_on_connect_hook(conn)
-      @connq << conn
+      @connq << conn unless conn.closed? # it would take the place of a restarted client's connection
     rescue Error::ConnectionClosed
       nil # closed by #stop or the broker, the supervisor's read_loop handles both
     ensure

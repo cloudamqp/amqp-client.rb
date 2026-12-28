@@ -625,8 +625,9 @@ module AMQP
           elsif next_msg.consumer_tag.nil?
             enqueue(@basic_gets, next_msg)
           else
-            Thread.pass until (consumer = @consumers[next_msg.consumer_tag])
-            enqueue(consumer.msg_q, next_msg)
+            # A closed channel may never have seen the consume-ok, so its consumer isn't registered
+            Thread.pass until (consumer = @consumers[next_msg.consumer_tag]) || @closed
+            enqueue(consumer.msg_q, next_msg) if consumer
           end
           nil
         ensure

@@ -178,7 +178,7 @@ module AMQP
         return if @closed
 
         @closed = [code, reason]
-        @channels.each_value { |ch| ch.closed!(:connection, code, reason, 0, 0) }
+        @channels_lock.synchronize { @channels.values }.each { |ch| ch.closed!(:connection, code, reason, 0, 0) }
         if @blocked
           @socket.close
         else
