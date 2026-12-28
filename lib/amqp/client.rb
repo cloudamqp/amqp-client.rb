@@ -19,10 +19,13 @@ module AMQP
     # Create a new Client object, this won't establish a connection yet, use {#connect} or {#start} for that
     # @param uri [String] URL on the format amqp://username:password@hostname/vhost,
     #   use amqps:// for encrypted connection
-    # @option options [Boolean] connection_name (PROGRAM_NAME) Set a name for the connection to be able to identify
-    #   the client from the broker
+    # @param name [String, nil] Identifies the client in log lines, thread names and, unless
+    #   connection_name is given, on the broker. Defaults to the URL's `?name=` query param.
+    # @option options [String] connection_name (name or PROGRAM_NAME) Set a name for the connection to be able
+    #   to identify the client from the broker
     # @option options [Boolean] verify_peer (true) Verify broker's TLS certificate, set to false for self-signed certs
-    # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead
+    # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead.
+    #   With heartbeats, the connection is closed if nothing is received from the broker for twice the timeout
     # @option options [Integer] frame_max (131_072) Maximum frame size,
     #    the smallest of the client's and the broker's values will be used
     # @option options [Integer] channel_max (2048) Maximum number of channels the client will be allowed to have open.
@@ -37,10 +40,11 @@ module AMQP
     #   stops after calling it, same as after {#stop}.
     # @param max_retries [Integer, nil] Number of consecutive reconnect attempts to allow before
     #   giving up and calling on_failed. Defaults to nil, retrying forever.
-    def initialize(uri = "", on_connect: nil, on_failed: nil, max_retries: nil, **options)
+    def initialize(uri = "", name: nil, on_connect: nil, on_failed: nil, max_retries: nil, **options)
       if max_retries && (!max_retries.is_a?(Integer) || max_retries.negative?)
         raise ArgumentError, "max_retries must be a non-negative Integer or nil"
       end
+      raise ArgumentError, "name must be a String or nil, got #{name.class}" unless name.nil? || name.is_a?(String)
 
       @uri = uri
       @options = options
@@ -48,7 +52,7 @@ module AMQP
       @on_failed = on_failed
       @max_retries = max_retries
       @logger = options[:logger]
-      @name = parse_name(uri)
+      @name = [name, parse_name(uri)].find { |n| n && !n.empty? }
       @queues = {}
       @exchanges = {}
       @consumers = {}
@@ -61,6 +65,7 @@ module AMQP
       @default_content_type = config.default_content_type
       @lifecycle_lock = Mutex.new
       @supervisor = nil
+      @stop_signal = nil
       @conn = nil # the supervised connection, whether it's in @connq or borrowed by with_connection
       @supervisor_started = false
       @stopped = false
@@ -87,43 +92,17 @@ module AMQP
     def start
       return self if started?
 
-      @lifecycle_lock.synchronize do # rubocop:disable Metrics/BlockLength
+      @lifecycle_lock.synchronize do
         return self if started?
 
         @supervisor_started = true
         @stopped = false
-        @conn = initial_conn = connect(read_loop_thread: false)
+        @connq.clear # can hold the closed connection from before a #stop
+        @conn = connect(read_loop_thread: false)
+        @log_name = @conn.log_name
         log_lifecycle(:info, "connected")
-        @supervisor = Thread.new(initial_conn) do |conn|
-          Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
-          reconnect_attempts = 0
-          loop do
-            # No @stopped check between publishing a connection and its read_loop:
-            # #stop's close waits for a close-ok that only the read_loop can receive.
-            unless conn
-              conn = reconnect
-              break unless conn
-
-              reconnect_attempts = 0
-              log_lifecycle(:info, "reconnected")
-            end
-
-            # conn is passed, not captured, as the ensure below may reset it before the thread runs
-            setup = Thread.new(conn) { |c| restore_connection(c) }
-            setup.name = thread_name("reconnect_setup")
-            conn.read_loop # blocks until connection is closed, then reconnect
-            log_lifecycle(:warn, "disconnected")
-          rescue Error => e
-            reconnect_attempts += 1
-            break if give_up_reconnecting?(reconnect_attempts, e)
-
-            log_reconnect_error(e)
-            sleep @options[:reconnect_interval] || 1
-          ensure
-            @connq.clear
-            @conn = conn = nil
-          end
-        end
+        @stop_signal = ::Queue.new
+        @supervisor = Thread.new(@conn, @stop_signal) { |conn, stop_signal| supervise(conn, stop_signal) }
         @supervisor.name = thread_name("supervisor")
       end
       self
@@ -138,10 +117,13 @@ module AMQP
 
       conn = @lifecycle_lock.synchronize do
         @stopped = true
+        @stop_signal&.close
         @conn
       end
-      conn&.close
-      @supervisor&.join unless Thread.current == @supervisor
+      return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
+
+      conn.close
+      @supervisor.join unless Thread.current == @supervisor
       nil
     end
 
@@ -644,10 +626,10 @@ module AMQP
       nil
     end
 
-    def log_lifecycle(level, event)
+    def log_lifecycle(level, event, log_name = @log_name)
       return unless @logger
 
-      @logger.public_send(level, "#{lifecycle_prefix}: #{event}")
+      @logger.public_send(level, "#{lifecycle_prefix(log_name)}: #{event}")
     end
 
     def log_reconnect_error(err)
@@ -671,8 +653,9 @@ module AMQP
       @name ? "amqp.#{role}[#{@name}]" : "amqp.#{role}"
     end
 
-    def lifecycle_prefix
-      @name ? "AMQP::Client[#{@name}]" : "AMQP::Client"
+    # Without a name, reconnect errors carry the address of the last connection
+    def lifecycle_prefix(log_name = @log_name)
+      "AMQP::Client[#{log_name}]"
     end
 
     def restore_connection(conn)
@@ -687,7 +670,7 @@ module AMQP
         consumer.update_consume_ok(consume_ok, ch.id)
         @consumers.delete(consumer.id) if consumer.closed?
       rescue Error::ChannelClosed => e
-        log_lifecycle(:warn, "failed to resubscribe consumer for #{consumer.queue}: #{e.message}")
+        log_lifecycle(:warn, "failed to resubscribe consumer for #{consumer.queue}: #{e.message}", conn.log_name)
         @consumers.delete(consumer.id)
       end
       run_on_connect_hook(conn)
@@ -696,13 +679,63 @@ module AMQP
       nil # closed by #stop or the broker, the supervisor's read_loop handles both
     end
 
-    # Connects while holding the lifecycle lock, so that #stop either sees the
-    # connection and closes it, or prevents it from being opened.
-    # @return [Connection, nil] nil when stopped
-    def reconnect
-      @lifecycle_lock.synchronize do
-        @conn = connect(read_loop_thread: false) unless @stopped
+    # Runs the read loop, and reconnects when the connection is closed, until stopped
+    # @param conn [Connection] The initial connection
+    # @param stop_signal [::Queue] Closed when this supervisor should stop. Each one has its own,
+    #   as one that's still busy connecting can outlive a #stop, and even the next #start.
+    def supervise(conn, stop_signal)
+      Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
+      reconnect_attempts = 0
+      loop do
+        # No stop check between publishing a connection and its read_loop:
+        # #stop's close waits for a close-ok that only the read_loop can receive.
+        unless conn
+          conn = reconnect(stop_signal)
+          break unless conn
+
+          reconnect_attempts = 0
+          @log_name = conn.log_name
+          log_lifecycle(:info, "reconnected")
+        end
+
+        # conn is passed, not captured, as the ensure below may reset it before the thread runs
+        setup = Thread.new(conn) { |c| restore_connection(c) }
+        setup.name = thread_name("reconnect_setup")
+        conn.read_loop # blocks until connection is closed, then reconnect
+        log_lifecycle(:warn, "disconnected")
+      rescue Error => e
+        break if stop_signal.closed?
+
+        reconnect_attempts += 1
+        break if give_up_reconnecting?(reconnect_attempts, e, stop_signal)
+
+        log_reconnect_error(e)
+        stop_signal.pop(timeout: @options[:reconnect_interval] || 1) # a sleep that #stop ends
+      ensure
+        conn = nil
+        @lifecycle_lock.synchronize do
+          unless stop_signal.closed?
+            @connq.clear
+            @conn = nil
+          end
+        end
       end
+    end
+
+    # Connects, and publishes the connection unless stopped meanwhile. #stop takes the same
+    # lock, so it either sees the connection and closes it, or it's closed here.
+    # @return [Connection, nil] nil when stopped
+    def reconnect(stop_signal)
+      return if stop_signal.closed?
+
+      conn = connect(read_loop_thread: false)
+      @lifecycle_lock.synchronize do
+        return @conn = conn unless stop_signal.closed?
+      end
+      closer = Thread.new { conn.close }
+      conn.read_loop # receives the close-ok
+      closer.join
+      nil
     end
 
     def server_named_queue?(name)
@@ -718,7 +751,7 @@ module AMQP
       @on_connect.call(self)
     rescue StandardError => e
       if @logger
-        log_lifecycle(:warn, "on_connect raised: #{e.class}: #{e.message}")
+        log_lifecycle(:warn, "on_connect raised: #{e.class}: #{e.message}", conn.log_name)
       else
         warn "AMQP-Client on_connect error: #{e.inspect}"
       end
@@ -733,10 +766,14 @@ module AMQP
 
     # Reports whether the supervisor should give up after this reconnect failure, logging and
     # calling on_failed as a side effect when it does.
-    def give_up_reconnecting?(reconnect_attempts, err)
+    def give_up_reconnecting?(reconnect_attempts, err, stop_signal)
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
-      @stopped = true
+      @lifecycle_lock.synchronize do
+        @stopped = true
+        @conn = nil
+        stop_signal.close
+      end
       log_give_up(reconnect_attempts, err)
       run_on_failed_hook(err)
       true
