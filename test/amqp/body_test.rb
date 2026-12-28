@@ -31,26 +31,8 @@ class AMQPBodyTest < Minitest::Test
 
   # The network can split a frame anywhere, also inside its header
   def test_frames_can_arrive_one_byte_at_a_time
-    broker = TCPSocket.new(TEST_AMQP_HOST, 5672)
-    broker.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
     server = TCPServer.new("127.0.0.1", 0)
-    proxy = Thread.new do
-      client = server.accept
-      client.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
-      upstream = Thread.new do
-        IO.copy_stream(client, broker)
-      rescue IOError, SystemCallError
-        nil # the test is done
-      end
-      while (byte = broker.read(1))
-        client.write byte
-      end
-    rescue IOError, SystemCallError
-      nil # the test is done
-    ensure
-      client&.close
-      upstream&.kill&.join
-    end
+    proxy = Thread.new { byte_by_byte_proxy(server.accept) }
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}").connect
     ch = connection.channel
     q = ch.queue_declare ""
@@ -64,9 +46,8 @@ class AMQPBodyTest < Minitest::Test
     assert_equal(bodies, received.map(&:body))
     assert(received.all? { |msg| msg.properties.headers == { "n" => 1 } })
   ensure
-    connection&.close
-    broker&.close
-    proxy&.join
+    connection&.close # which also ends the proxy
+    proxy&.join(5)
     server&.close
   end
 
@@ -98,5 +79,23 @@ class AMQPBodyTest < Minitest::Test
     msg = ch.basic_get(q.queue_name)
 
     assert_equal body.b, msg.body
+  end
+
+  private
+
+  # Forwards what the broker sends one byte at a time, until either side closes
+  def byte_by_byte_proxy(client)
+    client.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
+    broker = TCPSocket.new(TEST_AMQP_HOST, 5672)
+    upstream = Thread.new do
+      loop { broker.write client.readpartial(4096) }
+    rescue IOError, SystemCallError
+      broker.shutdown(Socket::SHUT_WR) unless broker.closed?
+    end
+    loop { client.write broker.readpartial(1) }
+  rescue IOError, SystemCallError
+    client.close
+    upstream&.join(5)
+    broker&.close
   end
 end

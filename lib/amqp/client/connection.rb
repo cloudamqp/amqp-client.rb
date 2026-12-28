@@ -71,7 +71,7 @@ module AMQP
         # Only used with heartbeats
         @last_activity_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         @reads = 0
-        @listening = false # true while the read loop runs, except in a user callback
+        @reading = false # true while the read loop waits for the broker
         start_heartbeats(heartbeat) if heartbeat.positive?
 
         return unless read_loop_thread
@@ -257,7 +257,6 @@ module AMQP
         buf = String.new(capacity: buf_size, encoding: Encoding::BINARY)
         chunk = String.new(capacity: buf_size, encoding: Encoding::BINARY)
         pos = 0
-        @listening = true
         loop do
           if buf.bytesize - pos < 7
             fill_read_buffer(socket, buf, pos, 7, buf_size, chunk)
@@ -326,11 +325,13 @@ module AMQP
       # @return [nil]
       def fill_read_buffer(socket, buf, pos, min_bytes, buf_size, chunk)
         buf.bytesplice(0, pos, "") if pos.positive?
+        @reading = true
         while buf.bytesize < min_bytes
           socket.readpartial(buf_size - buf.bytesize, chunk)
           buf << chunk
           @reads += 1 # tells the heartbeat monitor the broker is alive
         end
+        @reading = false
         nil
       end
 
@@ -364,10 +365,10 @@ module AMQP
               reason_len = buf.getbyte(4)
               reason = buf.byteslice(5, reason_len).force_encoding(Encoding::UTF_8)
               @blocked = reason
-              run_callback { @on_blocked.call(reason) }
+              @on_blocked.call(reason)
             when 61 # connection#unblocked
               @blocked = nil
-              run_callback { @on_unblocked.call }
+              @on_unblocked.call
             when 71 # connection#update_secret_ok
               @replies.push [:update_secret_ok]
             else raise Error::UnsupportedMethodFrame, class_id, method_id
@@ -433,7 +434,7 @@ module AMQP
               tag_len = buf.getbyte(4)
               tag = buf.byteslice(5, tag_len).force_encoding(Encoding::UTF_8)
               no_wait = buf.getbyte(5 + tag_len) == 1
-              run_callback { channel.cancel_consumer(tag) }
+              channel.cancel_consumer(tag)
               write_bytes FrameBytes.basic_cancel_ok(channel_id, tag) unless no_wait
             when 31 # cancel-ok
               tag_len = buf.getbyte(4)
@@ -532,15 +533,6 @@ module AMQP
         raise Error::ConnectionClosed.new(501, "Heartbeat frame received on non-zero channel #{channel_id}")
       end
 
-      # Run a user callback on the read loop. Nothing is read meanwhile, so a slow
-      # callback mustn't be taken for a silent broker.
-      def run_callback
-        @listening = false
-        yield
-      ensure
-        @listening = true
-      end
-
       # Start the heartbeat background threads. Sending and watching are separate, as
       # a write can get stuck on a broker that's gone, which is what to watch for.
       def start_heartbeats(period)
@@ -574,7 +566,9 @@ module AMQP
       end
 
       # The broker sends something at least every half timeout, so when nothing arrives
-      # for four of them (two heartbeat timeouts) it's gone
+      # for four of them (two heartbeat timeouts) it's gone. Only counts while the read
+      # loop is reading: a callback, or a reply waiting for a blocked publish, can keep it
+      # from seeing what the broker sends. A connection that's closing has no such excuse.
       def monitor_broker(period)
         reads = nil
         silent_intervals = 0
@@ -583,7 +577,7 @@ module AMQP
           break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
 
           current = @reads
-          silent_intervals = @listening && current == reads ? silent_intervals + 1 : 0
+          silent_intervals = (@reading || @closed) && current == reads ? silent_intervals + 1 : 0
           reads = current
           break heartbeat_timeout(period) if silent_intervals == 4
         end
