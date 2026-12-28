@@ -5,7 +5,7 @@ require_relative "../test_helper"
 class AMQPBodyTest < Minitest::Test
   def setup
     # The smallest frame_max RabbitMQ (4.1+) accepts, it resets connections asking for less
-    @connection = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", frame_max: 8192).connect
+    @connection = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}:#{TEST_AMQP_PORT}", frame_max: 8192).connect
   end
 
   def teardown
@@ -86,7 +86,7 @@ class AMQPBodyTest < Minitest::Test
   # Forwards what the broker sends one byte at a time, until either side closes
   def byte_by_byte_proxy(client)
     client.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
-    broker = TCPSocket.new(TEST_AMQP_HOST, 5672)
+    broker = TCPSocket.new(TEST_AMQP_HOST, TEST_AMQP_PORT)
     upstream = Thread.new do
       loop { broker.write client.readpartial(4096) }
     rescue IOError, SystemCallError
