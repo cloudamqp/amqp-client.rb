@@ -679,7 +679,7 @@ module AMQP
         @consumers.delete(consumer.id)
       end
       run_on_connect_hook(conn)
-      @connq << conn
+      @connq << conn unless conn.closed? # it would take the place of a restarted client's connection
     rescue Error::ConnectionClosed
       nil # closed by #stop or the broker, the supervisor's read_loop handles both
     end
