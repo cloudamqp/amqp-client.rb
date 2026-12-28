@@ -125,6 +125,22 @@ class AMQPClientLifecycleTest < Minitest::Test
     end
   end
 
+  # The callback runs on the read loop, which has to be free to receive the close-ok
+  def test_stop_in_an_on_cancel_callback
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    supervisor = client.instance_variable_get(:@supervisor)
+    conn = client.with_connection { _1 }
+    q = client.queue("test.stop.on_cancel", auto_delete: true)
+    q.subscribe(on_cancel: ->(_) { client.stop }) { nil }
+    other = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").connect
+    other.channel.queue_delete("test.stop.on_cancel")
+
+    assert supervisor.join(5), "supervisor still running"
+    assert_predicate conn, :closed?
+  ensure
+    other&.close
+  end
+
   def test_stop_returns_when_another_thread_starts_the_client_meanwhile
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
     conn = client.with_connection { _1 }

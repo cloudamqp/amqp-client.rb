@@ -110,7 +110,8 @@ module AMQP
 
     # Close the currently open connection and stop the supervision / reconnection logic.
     # The connection is closed even if other threads are using it, their operations raise
-    # {Error::ConnectionClosed}.
+    # {Error::ConnectionClosed}. In a callback that runs on the read loop, e.g. on_cancel, it returns before
+    # the connection is closed.
     # @return [nil]
     def stop
       return if @stopped && !@supervisor_started
@@ -122,8 +123,12 @@ module AMQP
       end
       return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
 
-      conn.close
-      supervisor.join unless Thread.current == supervisor
+      if Thread.current == supervisor # e.g. in on_cancel, closing waits for a reply that only this thread can read
+        Thread.new { close_quietly(conn) }
+      else
+        conn.close
+        supervisor.join
+      end
       nil
     end
 
@@ -720,6 +725,12 @@ module AMQP
           end
         end
       end
+    end
+
+    def close_quietly(conn)
+      conn.close
+    rescue Error::ConnectionClosed
+      nil # the read loop ended first
     end
 
     def signal_stop(stop_signal)
