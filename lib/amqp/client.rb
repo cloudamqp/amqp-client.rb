@@ -116,16 +116,16 @@ module AMQP
     def stop
       return if @stopped && !@supervisor_started
 
-      conn = @lifecycle_lock.synchronize do
+      conn, supervisor, retry_thread = @lifecycle_lock.synchronize do
         @stopped = true
         signal_stop(@stop_signal) if @stop_signal
-        @conn
+        [@conn, @supervisor, take_retry_thread] # another thread can start the client again meanwhile
       end
       if conn # otherwise the supervisor exits by itself, also if it's busy connecting
         conn.close
-        @supervisor.join unless Thread.current == @supervisor
+        supervisor.join unless Thread.current == supervisor
       end
-      stop_retry_thread
+      stop_retry_thread(retry_thread)
       nil
     end
 
@@ -751,8 +751,7 @@ module AMQP
       @consumer_lock.synchronize do
         return if @retry_thread&.alive?
 
-        @retry_thread = Thread.new { retry_waiting_consumers_loop }
-        @retry_thread.name = thread_name("consumer_retry")
+        @retry_thread = Thread.new { retry_waiting_consumers_loop }.tap { |t| t.name = thread_name("consumer_retry") }
       end
     end
 
@@ -783,10 +782,14 @@ module AMQP
       report_dropped(dropped, conn)
     end
 
+    # @return [Thread, nil] The retry thread, which a restarted client then doesn't rely on
+    def take_retry_thread
+      @retry_thread.tap { @retry_thread = nil }
+    end
+
     # The retry thread can be blocked waiting for a connection that will never come once the
     # supervisor has stopped. Not killed from the retry thread itself, e.g. from on_cancel.
-    def stop_retry_thread
-      thread = @retry_thread
+    def stop_retry_thread(thread)
       thread.kill.join if thread && thread != Thread.current
     end
 
@@ -891,11 +894,13 @@ module AMQP
     def give_up_reconnecting?(reconnect_attempts, err, stop_signal)
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
-      @lifecycle_lock.synchronize do
+      retry_thread = @lifecycle_lock.synchronize do
         @stopped = true
         @conn = nil
         signal_stop(stop_signal)
+        take_retry_thread
       end
+      stop_retry_thread(retry_thread)
       log_give_up(reconnect_attempts, err)
       run_on_failed_hook(err)
       true

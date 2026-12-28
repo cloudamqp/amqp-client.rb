@@ -10,7 +10,8 @@ class ErrorsTest < Minitest::Test
   ].freeze
   MISSING_PERMISSIONS = [
     "ACCESS_REFUSED - User 'u' doesn't have permissions to queue 'q'",
-    "ACCESS_REFUSED - read access to queue 'q' in vhost '/' refused for user 'u'"
+    "ACCESS_REFUSED - read access to queue 'q' in vhost '/' refused for user 'u'",
+    "ACCESS_REFUSED - read access to queue 'q in exclusive use' in vhost '/' refused for user 'u'"
   ].freeze
 
   def test_access_refused_tells_exclusive_use_from_missing_permissions

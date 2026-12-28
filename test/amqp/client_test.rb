@@ -125,6 +125,22 @@ class AMQPClientLifecycleTest < Minitest::Test
     end
   end
 
+  def test_stop_returns_when_another_thread_starts_the_client_meanwhile
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    conn = client.with_connection { _1 }
+    close = conn.method(:close)
+    stopper = conn.stub(:close, lambda {
+      close.call
+      client.start
+    }) { Thread.new { client.stop }.tap { |t| t.join(5) } }
+
+    refute_predicate stopper, :alive?
+    refute(client.with_connection(&:closed?))
+  ensure
+    client&.stop
+    stopper&.join
+  end
+
   def test_restart_while_the_old_supervisor_is_connecting
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
     old_supervisor = client.instance_variable_get(:@supervisor)

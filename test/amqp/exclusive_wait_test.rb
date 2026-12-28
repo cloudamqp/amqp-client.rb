@@ -116,6 +116,25 @@ class ExclusiveWaitTest < Minitest::Test
     assert retry_thread.join(5), "retry thread still running after stop"
   end
 
+  def test_retry_thread_ends_when_the_client_gives_up_reconnecting
+    @queue.subscribe(exclusive: true) { |_msg| nil }
+    failed = Queue.new
+    @client.stop
+    @client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.05, max_retries: 5,
+                                                           on_failed: ->(e) { failed << e }).start
+    @client.queue(QUEUE).subscribe(exclusive: true, wait: true) { |msg| @msgs << msg }
+    retry_thread = Thread.list.find { |t| t.name == "amqp.consumer_retry" }
+    capture_io do
+      @client.stub(:connect, ->(**) { raise AMQP::Client::Error, "broker down" }) do
+        @client.with_connection(&:close)
+
+        assert failed.pop(timeout: 5), "the client didn't give up"
+      end
+    end
+
+    assert retry_thread.join(5), "retry thread still running"
+  end
+
   private
 
   # Replaces @client with one signalling each (re)connect, once it has resubscribed its consumers

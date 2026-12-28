@@ -117,7 +117,7 @@ module AMQP
         # is the only way to tell them apart (RabbitMQ and LavinMQ word it the same).
         # @return [Boolean]
         def exclusive_use?
-          reason.match?(/in exclusive use/i)
+          reason.match?(/ in exclusive use\z/i) # at the end, as names can contain it too
         end
       end
 

@@ -31,14 +31,16 @@ module AMQP
       # True if the consumer is cancelled/closed
       # @return [Boolean]
       def closed?
-        @closed || (!waiting? && @consume_ok.msg_q.closed?)
+        consume_ok = @consume_ok # another thread can reset it meanwhile
+        @closed || (!consume_ok.nil? && consume_ok.msg_q.closed?)
       end
 
       # True if the broker is delivering messages to the consumer. False while it waits
       # for its queue to stop being in exclusive use, or for a reconnect.
       # @return [Boolean]
       def active?
-        !waiting? && !@consume_ok.msg_q.closed?
+        consume_ok = @consume_ok # another thread can reset it meanwhile
+        !consume_ok.nil? && !consume_ok.msg_q.closed?
       end
 
       # Return the consumer tag
@@ -70,12 +72,6 @@ module AMQP
       # @api private
       def closed!
         @closed = true
-      end
-
-      private
-
-      def waiting?
-        @consume_ok.nil?
       end
     end
   end
