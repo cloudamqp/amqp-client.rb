@@ -290,13 +290,13 @@ module AMQP
       # Reads what has arrived until the payload is complete, so that the heartbeat monitor
       # sees progress also when a large frame takes long to arrive
       def read_payload(socket, size, buffer)
-        buffer.clear
-        return if size.zero?
+        return buffer.clear if size.zero?
 
         socket.readpartial(size, buffer)
         @reads += 1
+        chunk = String.new if buffer.bytesize < size
         while buffer.bytesize < size
-          buffer << socket.readpartial(size - buffer.bytesize)
+          buffer << socket.readpartial(size - buffer.bytesize, chunk)
           @reads += 1
         end
       end
