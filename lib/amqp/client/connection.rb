@@ -24,7 +24,8 @@ module AMQP
       #   the client from the broker
       # @option options [Boolean] verify_peer (true) Verify broker's TLS certificate, set to false for self-signed certs
       # @option options [Float] connect_timeout (30) TCP connection timeout
-      # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead
+      # @option options [Integer] heartbeat (0) Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead.
+      #   With heartbeats, the connection is closed if nothing is received from the broker for twice the timeout
       # @option options [Integer] frame_max (131_072) Maximum frame size,
       #    the smallest of the client's and the broker's values will be used
       # @option options [Integer] channel_max (2048) Maxium number of channels the client will be allowed to have open.
@@ -65,6 +66,9 @@ module AMQP
 
         # Only used with heartbeats
         @last_activity_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @frames_received = 0
+        @listening = false # true while the read loop runs, except in a user callback
+        start_heartbeats(heartbeat) if heartbeat.positive?
 
         return unless read_loop_thread
 
@@ -232,6 +236,7 @@ module AMQP
         frame_max = @frame_max
         frame_start = String.new(capacity: 7)
         frame_buffer = String.new(capacity: frame_max)
+        @listening = true
         loop do
           socket.read(7, frame_start) || raise(IOError)
           type, channel_id, frame_size = frame_start.unpack(FrameBytes::HEADER)
@@ -244,6 +249,8 @@ module AMQP
           # make sure that the frame end is correct
           frame_end = socket.readchar.ord
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
+
+          @frames_received += 1 # tells the heartbeat monitor the broker is alive
 
           # parse the frame, will return false if a close frame was received
           parse_frame(type, channel_id, frame_buffer) || return
@@ -306,10 +313,10 @@ module AMQP
               reason_len = buf.getbyte(4)
               reason = buf.byteslice(5, reason_len).force_encoding("utf-8")
               @blocked = reason
-              @on_blocked.call(reason)
+              run_callback { @on_blocked.call(reason) }
             when 61 # connection#unblocked
               @blocked = nil
-              @on_unblocked.call
+              run_callback { @on_unblocked.call }
             when 71 # connection#update_secret_ok
               @replies.push [:update_secret_ok]
             else raise Error::UnsupportedMethodFrame, class_id, method_id
@@ -375,7 +382,7 @@ module AMQP
               tag_len = buf.getbyte(4)
               tag = buf.byteslice(5, tag_len).force_encoding("utf-8")
               no_wait = buf.getbyte(5 + tag_len) == 1
-              channel.cancel_consumer(tag)
+              run_callback { channel.cancel_consumer(tag) }
               write_bytes FrameBytes.basic_cancel_ok(channel_id, tag) unless no_wait
             when 31 # cancel-ok
               tag_len = buf.getbyte(4)
@@ -474,33 +481,70 @@ module AMQP
         raise Error::ConnectionClosed.new(501, "Heartbeat frame received on non-zero channel #{channel_id}")
       end
 
-      # Start the heartbeat background thread (called from connection#tune)
+      # Run a user callback on the read loop. Nothing is read meanwhile, so a slow
+      # callback mustn't be taken for a silent broker.
+      def run_callback
+        @listening = false
+        yield
+      ensure
+        @listening = true
+      end
+
+      # Start the heartbeat background threads. Sending and watching are separate, as
+      # a write can get stuck on a broker that's gone, which is what to watch for.
       def start_heartbeats(period)
+        start_heartbeat_thread("heartbeat") { send_heartbeats(period / 2.0) }
+        start_heartbeat_thread("heartbeat_monitor") { monitor_broker(period) }
+      end
+
+      def start_heartbeat_thread(role)
         t = Thread.new do
           Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
-          interval = period / 2.0
-          loop do
-            sleep interval
-            break if @closed
-            next if @socket.nil?
-
-            now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-            # If we haven't sent anything recently, send a heartbeat
-            next unless now - @last_activity_time >= interval
-
-            begin
-              send_heartbeat
-            rescue Error => e
-              warn "AMQP-Client heartbeat send failed: #{e.inspect}"
-              break
-            end
-          end
+          yield
         end
-        t.name = thread_name(role: "heartbeat")
+        t.name = thread_name(role:)
+      end
+
+      # Sends a heartbeat when nothing else has been sent recently
+      def send_heartbeats(interval)
+        loop do
+          sleep interval
+          break if @closed
+
+          now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          send_heartbeat if now - @last_activity_time >= interval
+        end
+      rescue Error => e
+        warn "AMQP-Client heartbeat send failed: #{e.inspect}" unless @closed
       end
 
       def send_heartbeat
         write_bytes FrameBytes.heartbeat
+      end
+
+      # The broker sends something at least every half timeout, so when no frame arrives
+      # for four of them (two heartbeat timeouts) it's gone
+      def monitor_broker(period)
+        frames_received = nil
+        silent_intervals = 0
+        loop do
+          sleep period / 2.0
+          break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
+
+          received = @frames_received
+          silent_intervals = @listening && received == frames_received ? silent_intervals + 1 : 0
+          frames_received = received
+          break heartbeat_timeout(period) if silent_intervals == 4
+        end
+      end
+
+      # Shutting down the socket makes the read loop, and any write blocked on the
+      # socket, fail with the reason, closing the connection as usual
+      def heartbeat_timeout(period)
+        @closed ||= [400, "heartbeat timeout, nothing received from the broker for #{period * 2} s"]
+        @socket.to_io.shutdown(Socket::SHUT_RDWR)
+      rescue *READ_EXCEPTIONS
+        nil # the read loop already closed the socket
       end
 
       def expect(expected_frame_type)
@@ -581,7 +625,6 @@ module AMQP
                 channel_max = [channel_max, options.fetch(:channel_max, 2048).to_i].min
                 frame_max = [frame_max, options.fetch(:frame_max, 131_072).to_i].min
                 heartbeat = [heartbeat, options.fetch(:heartbeat, 0).to_i].min
-                start_heartbeats(heartbeat) if heartbeat.positive?
                 socket.write FrameBytes.connection_tune_ok(channel_max, frame_max, heartbeat)
                 socket.write FrameBytes.connection_open(vhost)
               when 41 # connection#open-ok
