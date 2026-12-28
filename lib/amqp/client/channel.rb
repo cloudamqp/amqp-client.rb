@@ -278,20 +278,27 @@ module AMQP
           when true then properties[:delivery_mode] = 2
           when false then properties[:delivery_mode] = 1
           end
+          # Encode before tracking the delivery tag: if encoding raises, nothing is
+          # published, and a tracked tag would never be confirmed.
+          single_frame = body.bytesize.between?(1, body_max)
+          frames =
+            if single_frame
+              FrameBytes.basic_publish_with_header(id, exchange, routing_key, mandatory, body.bytesize, properties)
+            else
+              FrameBytes.basic_publish(id, exchange, routing_key, mandatory) <<
+                FrameBytes.header(id, body.bytesize, properties)
+            end
           if @confirm
             @unconfirmed_lock.synchronize do
               @unconfirmed.push @confirm += 1
             end
           end
-          if body.bytesize.between?(1, body_max)
-            write_bytes FrameBytes.basic_publish_with_header(id, exchange, routing_key, mandatory,
-                                                             body.bytesize, properties),
-                        body, FrameBytes::FRAME_END
+          if single_frame
+            write_bytes frames, body, FrameBytes::FRAME_END
             return
           end
 
-          write_bytes FrameBytes.basic_publish(id, exchange, routing_key, mandatory),
-                      FrameBytes.header(id, body.bytesize, properties)
+          write_bytes frames
           pos = 0
           while pos < body.bytesize # split body into multiple frame_max frames
             len = [body_max, body.bytesize - pos].min
