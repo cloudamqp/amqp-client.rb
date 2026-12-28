@@ -285,15 +285,17 @@ module AMQP
       READ_EXCEPTIONS = [IOError, OpenSSL::OpenSSLError, SystemCallError,
                          RUBY_ENGINE == "jruby" ? java.lang.NullPointerException : nil].compact.freeze
 
-      READ_SIZE = 16 * 1024
-
-      # Large payloads are read in pieces, so that the heartbeat monitor sees progress
-      # also when a frame takes long to arrive
+      # Reads what has arrived until the payload is complete, so that the heartbeat monitor
+      # sees progress also when a large frame takes long to arrive
       def read_payload(socket, size, buffer)
-        socket.read([size, READ_SIZE].min, buffer) || raise(IOError)
+        buffer.clear
+        return if size.zero?
+
+        socket.readpartial(size, buffer)
+        @reads += 1
         while buffer.bytesize < size
+          buffer << socket.readpartial(size - buffer.bytesize)
           @reads += 1
-          buffer << (socket.read([size - buffer.bytesize, READ_SIZE].min) || raise(IOError))
         end
       end
 
