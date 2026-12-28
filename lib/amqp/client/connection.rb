@@ -628,22 +628,23 @@ module AMQP
       def establish(socket, user, password, vhost, options)
         channel_max, frame_max, heartbeat = nil
         socket.write "AMQP\x00\x00\x09\x01"
-        buf = String.new(capacity: 4096)
+        buf = String.new(capacity: 4096, encoding: Encoding::BINARY)
         loop do # rubocop:disable Metrics/BlockLength
           begin
-            socket.readpartial(4096, buf)
-            # The 7-byte frame header may arrive split across reads (seen on JRuby); buffer it
-            # fully before unpacking, else frame_size is nil and frame_end below fails on nil.
-            buf << socket.readpartial(4096) while buf.bytesize < 7
+            # Read 1 frame at a time, it can arrive split (seen on JRuby) or together with the next one,
+            # and what follows open-ok (e.g. connection.blocked) is for the read loop
+            buf.clear
+            buf << socket.readpartial(7 - buf.bytesize) while buf.bytesize < 7
             type, channel_id, frame_size = buf.unpack(FrameBytes::HEADER)
-            # The rest of the frame may be split too. Frames are at most 4096 bytes until connection.tune,
-            # a larger size means that it isn't an AMQP broker, and fails the frame end check below.
-            buf << socket.readpartial(4096) while frame_size <= 4096 && buf.bytesize < frame_size + 8
+            # Frames are at most 4096 bytes until connection.tune, a larger size means that it isn't
+            # an AMQP broker, and fails the frame end check below.
+            size = frame_size + 8
+            buf << socket.readpartial(size - buf.bytesize) while frame_size <= 4096 && buf.bytesize < size
           rescue *READ_EXCEPTIONS => e
             raise Error, "Could not establish AMQP connection: #{e.message}"
           end
 
-          frame_end = buf.getbyte(frame_size + 7)
+          frame_end = buf.getbyte(size - 1)
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
 
           case type
