@@ -33,6 +33,8 @@ class ExclusiveWaitTest < Minitest::Test
     @queue.publish("after release")
 
     assert_equal "after release", @msgs.pop(timeout: 5)&.body
+    500.times { waiting.active? ? break : sleep(0.01) } # the message can arrive before subscribing returns
+
     assert_predicate waiting, :active?
   end
 
