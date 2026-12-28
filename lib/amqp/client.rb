@@ -685,7 +685,7 @@ module AMQP
       dropped = []
       conn.channel(1)
       # Snapshot because @consumers can mutate while recovery is running.
-      resubscribe_all(conn, @consumers.values, dropped)
+      resubscribe_all(conn, @consumers.values, dropped, restoring: true)
       retry_waiting_consumers unless @consumers.values.all?(&:active?)
       run_on_connect_hook(conn)
       @connq << conn unless conn.closed? # it would take the place of a restarted client's connection
@@ -704,9 +704,9 @@ module AMQP
 
     # Resubscribes the consumers that aren't active. Adds the dropped ones to dropped, with the
     # error that dropped them, to report with #report_dropped once the connection is handed back.
-    def resubscribe_all(conn, consumers, dropped)
+    def resubscribe_all(conn, consumers, dropped, restoring: false)
       consumers.each do |consumer|
-        error = resubscribe(conn, consumer)
+        error = resubscribe(conn, consumer, restoring:)
         dropped << [consumer, error] if error
       end
     end
@@ -714,12 +714,14 @@ module AMQP
     # Subscribes a consumer that isn't active, after a reconnect or while it waits for a queue
     # in exclusive use. A consumer subscribed with `wait: true` keeps waiting while the
     # queue is in exclusive use, any other refusal drops the consumer and is returned.
-    def resubscribe(conn, consumer)
+    # When restoring a new connection, a consumer can still be active on the old one, if the
+    # client is started again while #stop is closing it.
+    def resubscribe(conn, consumer, restoring:)
       # Held across the basic.qos and basic.consume round trips on purpose: a cancel_consumer in
       # between would otherwise leave a consumer on the broker that the client no longer tracks.
       # A cancel waits for the subscribe to finish instead.
       @consumer_lock.synchronize do
-        return if consumer.active? || !@consumers.key?(consumer.id)
+        return if (consumer.active? && !restoring) || !@consumers.key?(consumer.id)
 
         consume(conn, consumer)
         @consumers.delete(consumer.id) if consumer.closed?
@@ -906,6 +908,8 @@ module AMQP
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
       retry_thread = @lifecycle_lock.synchronize do
+        return true if stop_signal.closed? # stopped meanwhile, and maybe started again
+
         @stopped = true
         @conn = nil
         signal_stop(stop_signal)
