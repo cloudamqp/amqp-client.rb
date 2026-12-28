@@ -157,6 +157,20 @@ class AMQPClientLifecycleTest < Minitest::Test
     stopper&.join
   end
 
+  def test_an_old_supervisor_giving_up_leaves_a_restarted_client_alone
+    failed = Queue.new
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", max_retries: 1, on_failed: ->(e) { failed << e }).start
+    old_signal = client.instance_variable_get(:@stop_signal)
+    client.stop
+    client.start
+
+    assert client.send(:give_up_reconnecting?, 1, AMQP::Client::Error.new("broker down"), old_signal)
+    assert_predicate client, :started?
+    assert_empty failed
+  ensure
+    client&.stop
+  end
+
   def test_restart_while_the_old_supervisor_is_connecting
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
     old_supervisor = client.instance_variable_get(:@supervisor)

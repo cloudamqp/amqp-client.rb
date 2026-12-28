@@ -788,6 +788,8 @@ module AMQP
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
       @lifecycle_lock.synchronize do
+        return true if stop_signal.closed? # stopped meanwhile, and maybe started again
+
         @stopped = true
         @conn = nil
         signal_stop(stop_signal)
