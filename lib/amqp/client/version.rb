@@ -3,6 +3,6 @@
 module AMQP
   class Client
     # Version of the client library
-    VERSION = "2.3.0"
+    VERSION = "2.4.0"
   end
 end
