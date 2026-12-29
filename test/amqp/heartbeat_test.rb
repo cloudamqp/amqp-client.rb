@@ -68,7 +68,13 @@ class AMQPHeartbeatTest < Minitest::Test
   # Nothing is read while a callback runs on the read loop, which doesn't mean that
   # the broker is silent
   def test_connection_stays_open_during_a_slow_callback
-    server, broker = silent_broker(blocked: true)
+    server, broker = fake_broker do |socket|
+      send_blocked(socket)
+      loop do
+        sleep 0.4
+        socket.write heartbeat_frame
+      end
+    end
     connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
     called = Queue.new
     connection.on_blocked do
@@ -76,7 +82,78 @@ class AMQPHeartbeatTest < Minitest::Test
       called << connection.closed?
     end
 
-    refute called.pop(timeout: 10), "Closed during the callback"
+    closed = called.pop(timeout: 10)
+
+    refute_nil closed, "The callback wasn't called"
+    refute closed, "Closed during the callback"
+  ensure
+    broker&.kill&.join
+    server&.close
+  end
+
+  # A publish the broker doesn't read holds the write lock, and the read loop waits for it
+  # to answer a basic.cancel. It doesn't see the broker's heartbeats then.
+  def test_connection_stays_open_when_a_reply_waits_for_a_blocked_publish
+    # On JRuby 10 such a publish never finishes, not even when the broker reads again
+    skip "a write blocked during a read hangs on JRuby" if RUBY_ENGINE == "jruby"
+
+    server, broker = fake_broker(channels: 1) do |socket|
+      sleep 0.5 # let the publish fill the socket
+      socket.write method_frame(60, 30, "\x03tag\x00", 1) # basic.cancel
+      10.times do
+        socket.write heartbeat_frame
+        sleep 0.4
+      end
+      IO.copy_stream(socket, File::NULL) # the publish goes through
+    end
+    connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
+    channel = connection.channel
+    publisher = Thread.new { channel.basic_publish("x" * 32_000_000, exchange: "", routing_key: "q") }
+
+    assert publisher.join(10), "The publish didn't finish"
+    refute_predicate connection, :closed?
+  ensure # rubocop:disable Minitest/SkipEnsure
+    broker&.kill&.join
+    server&.close
+  end
+
+  def test_connection_closes_when_the_broker_goes_silent_while_a_reply_waits
+    skip "polling a socket during a blocked write hangs on JRuby" if RUBY_ENGINE == "jruby"
+
+    server, broker = fake_broker(channels: 1) do |socket|
+      sleep 0.5 # let the publish fill the socket
+      socket.write method_frame(60, 30, "\x03tag\x00", 1) # basic.cancel
+      sleep
+    end
+    connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
+    channel = connection.channel
+    publisher = Thread.new do
+      channel.basic_publish("x" * 32_000_000, exchange: "", routing_key: "q")
+    rescue AMQP::Client::Error => e
+      e
+    end
+
+    assert publisher.join(10), "The publish is still blocked"
+    assert_match(/heartbeat timeout/, publisher.value.message)
+  ensure # rubocop:disable Minitest/SkipEnsure
+    broker&.kill&.join
+    server&.close
+  end
+
+  def test_connection_stays_open_while_a_large_frame_arrives_slowly
+    server, broker = fake_broker do |socket|
+      send_blocked(socket) # one frame first, so that the next one is all that arrives
+      socket.write [3, 1, 131_064].pack("C S> L>")
+      loop do
+        socket.write "x" * 100
+        sleep 0.2
+      end
+    end
+    connection = AMQP::Client.new("amqp://127.0.0.1:#{server.addr[1]}", heartbeat: 1).connect
+    connection.on_blocked { |_| nil }
+    sleep 3.7 # longer than the client waits for the broker before closing
+
+    refute_predicate connection, :closed?
   ensure
     broker&.kill&.join
     server&.close
@@ -151,10 +228,14 @@ class AMQPHeartbeatTest < Minitest::Test
 
   private
 
+  # A broker that neither reads nor writes anything after the handshake
+  def silent_broker(channels: 0)
+    fake_broker(channels:) { sleep }
+  end
+
   # A broker that completes the handshake, with heartbeats, opens channels, and
-  # then neither reads nor writes anything
-  # @param blocked [Boolean] send connection.blocked before going silent
-  def silent_broker(channels: 0, blocked: false)
+  # then runs the block with the socket
+  def fake_broker(channels: 0)
     server = TCPServer.new("127.0.0.1", 0)
     broker = Thread.new do
       socket = server.accept
@@ -166,15 +247,21 @@ class AMQPHeartbeatTest < Minitest::Test
         channel_id = read_frame(socket) while channel_id.zero? # skips heartbeats
         socket.write method_frame(20, 11, [0].pack("L>"), channel_id) # channel open-ok
       end
-      if blocked
-        sleep 0.2 # let the test set its callback
-        socket.write method_frame(10, 60, "\x05alarm")
-      end
+      yield socket
       sleep
     ensure
       socket&.close
     end
     [server, broker]
+  end
+
+  def send_blocked(socket)
+    sleep 0.2 # let the test set its callback
+    socket.write method_frame(10, 60, "\x05alarm")
+  end
+
+  def heartbeat_frame
+    [8, 0, 0, 206].pack("C S> L> C")
   end
 
   # The start of the handshake, up to connection.tune

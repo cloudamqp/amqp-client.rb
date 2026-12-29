@@ -66,8 +66,8 @@ module AMQP
 
         # Only used with heartbeats
         @last_activity_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        @frames_received = 0
-        @listening = false # true while the read loop runs, except in a user callback
+        @reads = 0
+        @reading = false # true while the read loop waits for the broker
         start_heartbeats(heartbeat) if heartbeat.positive?
 
         return unless read_loop_thread
@@ -236,21 +236,22 @@ module AMQP
         frame_max = @frame_max
         frame_start = String.new(capacity: 7)
         frame_buffer = String.new(capacity: frame_max)
-        @listening = true
         loop do
+          @reading = true
           socket.read(7, frame_start) || raise(IOError)
           type, channel_id, frame_size = frame_start.unpack(FrameBytes::HEADER)
           frame_max >= frame_size ||
             raise(Error, "Frame size #{frame_size} larger than negotiated max frame size #{frame_max}")
 
           # read the frame content
-          socket.read(frame_size, frame_buffer) || raise(IOError)
+          read_payload(socket, frame_size, frame_buffer)
 
           # make sure that the frame end is correct
           frame_end = socket.readchar.ord
           raise Error::UnexpectedFrameEnd, frame_end if frame_end != 206
 
-          @frames_received += 1 # tells the heartbeat monitor the broker is alive
+          @reads += 1
+          @reading = false
 
           # parse the frame, will return false if a close frame was received
           parse_frame(type, channel_id, frame_buffer) || return
@@ -259,6 +260,10 @@ module AMQP
       rescue *READ_EXCEPTIONS => e
         @closed ||= [400, "read error: #{e.message}"]
         nil # ignore read errors
+      rescue Error::ConnectionClosed
+        raise unless @closed
+
+        nil # a reply couldn't be written, as the connection was closed meanwhile
       ensure
         @closed ||= [400, "unknown"]
         @replies.close
@@ -283,6 +288,20 @@ module AMQP
 
       READ_EXCEPTIONS = [IOError, OpenSSL::OpenSSLError, SystemCallError,
                          RUBY_ENGINE == "jruby" ? java.lang.NullPointerException : nil].compact.freeze
+
+      # Reads what has arrived until the payload is complete, so that the heartbeat monitor
+      # sees progress also when a large frame takes long to arrive
+      def read_payload(socket, size, buffer)
+        return buffer.clear if size.zero?
+
+        socket.readpartial(size, buffer)
+        @reads += 1
+        chunk = String.new if buffer.bytesize < size
+        while buffer.bytesize < size
+          buffer << socket.readpartial(size - buffer.bytesize, chunk)
+          @reads += 1
+        end
+      end
 
       def parse_frame(type, channel_id, buf) # rubocop:disable Metrics/MethodLength, Metrics/CyclomaticComplexity
         channel = @channels[channel_id]
@@ -313,10 +332,10 @@ module AMQP
               reason_len = buf.getbyte(4)
               reason = buf.byteslice(5, reason_len).force_encoding("utf-8")
               @blocked = reason
-              run_callback { @on_blocked.call(reason) }
+              @on_blocked.call(reason)
             when 61 # connection#unblocked
               @blocked = nil
-              run_callback { @on_unblocked.call }
+              @on_unblocked.call
             when 71 # connection#update_secret_ok
               @replies.push [:update_secret_ok]
             else raise Error::UnsupportedMethodFrame, class_id, method_id
@@ -382,7 +401,7 @@ module AMQP
               tag_len = buf.getbyte(4)
               tag = buf.byteslice(5, tag_len).force_encoding("utf-8")
               no_wait = buf.getbyte(5 + tag_len) == 1
-              run_callback { channel.cancel_consumer(tag) }
+              channel.cancel_consumer(tag)
               write_bytes FrameBytes.basic_cancel_ok(channel_id, tag) unless no_wait
             when 31 # cancel-ok
               tag_len = buf.getbyte(4)
@@ -481,15 +500,6 @@ module AMQP
         raise Error::ConnectionClosed.new(501, "Heartbeat frame received on non-zero channel #{channel_id}")
       end
 
-      # Run a user callback on the read loop. Nothing is read meanwhile, so a slow
-      # callback mustn't be taken for a silent broker.
-      def run_callback
-        @listening = false
-        yield
-      ensure
-        @listening = true
-      end
-
       # Start the heartbeat background threads. Sending and watching are separate, as
       # a write can get stuck on a broker that's gone, which is what to watch for.
       def start_heartbeats(period)
@@ -522,20 +532,30 @@ module AMQP
         write_bytes FrameBytes.heartbeat
       end
 
-      # The broker sends something at least every half timeout, so when no frame arrives
-      # for four of them (two heartbeat timeouts) it's gone
+      # The broker sends something at least every half timeout, so when nothing arrives
+      # for four of them (two heartbeat timeouts) it's gone. A callback, or a reply waiting
+      # for a blocked publish, can keep the read loop from seeing what the broker sends, so
+      # what's left unread in the socket counts too, unless the connection is closing.
       def monitor_broker(period)
-        frames_received = nil
+        reads = nil
         silent_intervals = 0
         loop do
           sleep period / 2.0
           break if @socket.closed? # the read loop is done, a close waiting for close-ok isn't
 
-          received = @frames_received
-          silent_intervals = @listening && received == frames_received ? silent_intervals + 1 : 0
-          frames_received = received
+          current = @reads
+          silent_intervals = current == reads && (@reading || @closed || !unread_data?) ? silent_intervals + 1 : 0
+          reads = current
           break heartbeat_timeout(period) if silent_intervals == 4
         end
+      end
+
+      def unread_data?
+        return true if RUBY_ENGINE == "jruby" # polling hangs there while a write is blocked
+
+        !@socket.to_io.wait_readable(0).nil?
+      rescue *READ_EXCEPTIONS
+        true # the read loop just closed the socket
       end
 
       # Shutting down the socket makes the read loop, and any write blocked on the
