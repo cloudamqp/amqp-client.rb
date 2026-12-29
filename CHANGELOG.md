@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+- Added: `name:` option on `AMQP::Client.new`, same as `?name=` in the URL. `name:` wins if both are set
+- Changed: `name` is the default `connection_name` sent to the broker, so the name in your logs and in the management UI match. `connection_name:` still wins, and `$PROGRAM_NAME` is the fallback when neither is set
+- Changed: Without a name, the lifecycle log prefix is the socket's local and remote address, e.g. `AMQP::Client[10.0.0.5:47182 -> 10.0.0.9:5672]`, so 2 unnamed clients in one process log differently. RabbitMQ and LavinMQ use the same string for the connection in their broker logs. The `connection_name` client property is unchanged. `Connection#log_name` returns it
 - Improved: The socket is read in 64 KiB chunks and frames are sliced out of that buffer, instead of three reads (header, payload, frame end) per frame
 - Improved: A message body that fits in one frame is copied out of the read buffer in one step, and larger bodies frame by frame, instead of going through a `StringIO`
 - Improved: Frames, message properties and header tables are decoded with fewer allocations, properties are skipped entirely when none are set
