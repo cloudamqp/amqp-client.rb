@@ -545,7 +545,7 @@ module AMQP
 
         # @api private
         def reply(args)
-          @replies.push(args)
+          enqueue(@replies, args)
         end
 
         # @api private
@@ -560,7 +560,7 @@ module AMQP
 
         # @api private
         def basic_get_empty
-          @basic_gets.push :basic_get_empty
+          enqueue(@basic_gets, :basic_get_empty)
         end
 
         # @api private
@@ -623,10 +623,11 @@ module AMQP
               warn "AMQP-Client message returned: #{next_msg.inspect}"
             end
           elsif next_msg.consumer_tag.nil?
-            @basic_gets.push next_msg
+            enqueue(@basic_gets, next_msg)
           else
-            Thread.pass until (consumer = @consumers[next_msg.consumer_tag])
-            consumer.msg_q.push next_msg
+            # A closed channel may never have seen the consume-ok, so its consumer isn't registered
+            Thread.pass until (consumer = @consumers[next_msg.consumer_tag]) || @closed
+            enqueue(consumer.msg_q, next_msg) if consumer
           end
           nil
         ensure
@@ -637,6 +638,14 @@ module AMQP
           raise Error::Closed.new(@id, *@closed) if @closed
 
           @connection.write_bytes(*bytes)
+        end
+
+        # What the broker sent before it learned that the channel is closed is dropped. ClosedQueueError
+        # is a StopIteration, so raising it would silently end the read loop, and close the connection.
+        def enqueue(queue, item)
+          queue.push item
+        rescue ClosedQueueError
+          nil
         end
 
         def expect(expected_frame_type)

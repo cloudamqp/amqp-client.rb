@@ -63,7 +63,10 @@ module AMQP
       @strict_coding = config.strict_coding
       @default_content_encoding = config.default_content_encoding
       @default_content_type = config.default_content_type
-      @start_lock = Mutex.new
+      @lifecycle_lock = Mutex.new
+      @supervisor = nil
+      @stop_signal = nil
+      @conn = nil # the supervised connection, whether it's in @connq or borrowed by with_connection
       @supervisor_started = false
       @stopped = false
     end
@@ -89,57 +92,43 @@ module AMQP
     def start
       return self if started?
 
-      @start_lock.synchronize do # rubocop:disable Metrics/BlockLength
+      @lifecycle_lock.synchronize do
         return self if started?
 
         @supervisor_started = true
         @stopped = false
-        initial_conn = connect(read_loop_thread: false)
-        @log_name = initial_conn.log_name
+        @connq.clear # can hold the closed connection from before a #stop
+        @conn = connect(read_loop_thread: false)
+        @log_name = @conn.log_name
         log_lifecycle(:info, "connected")
-        supervisor = Thread.new(initial_conn) do |conn|
-          Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
-          reconnect_attempts = 0
-          loop do
-            break if @stopped
-
-            unless conn
-              conn = connect(read_loop_thread: false)
-              reconnect_attempts = 0
-              @log_name = conn.log_name
-              log_lifecycle(:info, "reconnected")
-            end
-
-            setup = Thread.new { restore_connection(conn) }
-            setup.name = thread_name("reconnect_setup")
-            conn.read_loop # blocks until connection is closed, then reconnect
-            log_lifecycle(:warn, "disconnected")
-          rescue Error => e
-            reconnect_attempts += 1
-            break if give_up_reconnecting?(reconnect_attempts, e)
-
-            log_reconnect_error(e)
-            sleep @options[:reconnect_interval] || 1
-          ensure
-            @connq.clear
-            conn = nil
-          end
-        end
-        supervisor.name = thread_name("supervisor")
+        @stop_signal = ::Queue.new
+        @supervisor = Thread.new(@conn, @stop_signal) { |conn, stop_signal| supervise(conn, stop_signal) }
+        @supervisor.name = thread_name("supervisor")
       end
       self
     end
 
     # Close the currently open connection and stop the supervision / reconnection logic.
+    # The connection is closed even if other threads are using it, their operations raise
+    # {Error::ConnectionClosed}. In a callback that runs on the read loop, e.g. on_cancel, it returns before
+    # the connection is closed.
     # @return [nil]
     def stop
       return if @stopped && !@supervisor_started
 
-      @stopped = true
-      return unless @connq.size.positive?
+      conn, supervisor = @lifecycle_lock.synchronize do
+        @stopped = true
+        signal_stop(@stop_signal) if @stop_signal
+        [@conn, @supervisor] # another thread can start the client again meanwhile
+      end
+      return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
 
-      conn = @connq.pop
-      conn.close
+      if Thread.current == supervisor # e.g. in on_cancel, closing waits for a reply that only this thread can read
+        Thread.new { close_quietly(conn) }
+      else
+        conn.close
+        supervisor.join
+      end
       nil
     end
 
@@ -690,7 +679,81 @@ module AMQP
         @consumers.delete(consumer.id)
       end
       run_on_connect_hook(conn)
-      @connq << conn
+      @connq << conn unless conn.closed? # it would take the place of a restarted client's connection
+    rescue Error::ConnectionClosed
+      nil # closed by #stop or the broker, the supervisor's read_loop handles both
+    end
+
+    # Runs the read loop, and reconnects when the connection is closed, until stopped
+    # @param conn [Connection] The initial connection
+    # @param stop_signal [::Queue] Closed when this supervisor should stop. Each one has its own,
+    #   as one that's still busy connecting can outlive a #stop, and even the next #start.
+    def supervise(conn, stop_signal)
+      Thread.current.abort_on_exception = true # Raising an unhandled exception is a bug
+      reconnect_attempts = 0
+      loop do
+        # No stop check between publishing a connection and its read_loop:
+        # #stop's close waits for a close-ok that only the read_loop can receive.
+        unless conn
+          conn = reconnect(stop_signal)
+          break unless conn
+
+          reconnect_attempts = 0
+          @log_name = conn.log_name
+          log_lifecycle(:info, "reconnected")
+        end
+
+        # conn is passed, not captured, as the ensure below may reset it before the thread runs
+        setup = Thread.new(conn) { |c| restore_connection(c) }
+        setup.name = thread_name("reconnect_setup")
+        conn.read_loop # blocks until connection is closed, then reconnect
+        log_lifecycle(:warn, "disconnected")
+      rescue Error => e
+        break if stop_signal.closed?
+
+        reconnect_attempts += 1
+        break if give_up_reconnecting?(reconnect_attempts, e, stop_signal)
+
+        log_reconnect_error(e)
+        stop_signal.pop(timeout: @options[:reconnect_interval] || 1) # a sleep that #stop ends
+      ensure
+        conn = nil
+        @lifecycle_lock.synchronize do
+          unless stop_signal.closed?
+            @connq.clear
+            @conn = nil
+          end
+        end
+      end
+    end
+
+    def close_quietly(conn)
+      conn.close
+    rescue Error::ConnectionClosed
+      nil # the read loop ended first
+    end
+
+    def signal_stop(stop_signal)
+      return if stop_signal.closed?
+
+      stop_signal << true # wakes the supervisor, on TruffleRuby closing doesn't end a pop with a timeout
+      stop_signal.close
+    end
+
+    # Connects, and publishes the connection unless stopped meanwhile. #stop takes the same
+    # lock, so it either sees the connection and closes it, or it's closed here.
+    # @return [Connection, nil] nil when stopped
+    def reconnect(stop_signal)
+      return if stop_signal.closed?
+
+      conn = connect(read_loop_thread: false)
+      @lifecycle_lock.synchronize do
+        return @conn = conn unless stop_signal.closed?
+      end
+      closer = Thread.new { conn.close }
+      conn.read_loop # receives the close-ok
+      closer.join
+      nil
     end
 
     def server_named_queue?(name)
@@ -721,10 +784,16 @@ module AMQP
 
     # Reports whether the supervisor should give up after this reconnect failure, logging and
     # calling on_failed as a side effect when it does.
-    def give_up_reconnecting?(reconnect_attempts, err)
+    def give_up_reconnecting?(reconnect_attempts, err, stop_signal)
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
-      @stopped = true
+      @lifecycle_lock.synchronize do
+        return true if stop_signal.closed? # stopped meanwhile, and maybe started again
+
+        @stopped = true
+        @conn = nil
+        signal_stop(stop_signal)
+      end
       log_give_up(reconnect_attempts, err)
       run_on_failed_hook(err)
       true

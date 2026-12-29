@@ -140,6 +140,10 @@ module AMQP
         raise ArgumentError, "Channel ID higher than connection's channel max #{@channel_max}" if id && id > @channel_max
 
         ch = @channels_lock.synchronize do
+          # Checked under the lock read_loop takes to close all channels, so a channel
+          # added after that would otherwise never be closed and #open would hang
+          raise Error::ConnectionClosed.new(*@closed) if @closed
+
           if id
             @channels[id] ||= Channel.new(self, id)
           else
@@ -174,7 +178,7 @@ module AMQP
         return if @closed
 
         @closed = [code, reason]
-        @channels.each_value { |ch| ch.closed!(:connection, code, reason, 0, 0) }
+        @channels_lock.synchronize { @channels.values }.each { |ch| ch.closed!(:connection, code, reason, 0, 0) }
         if @blocked
           @socket.close
         else

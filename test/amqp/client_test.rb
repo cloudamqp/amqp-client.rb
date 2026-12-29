@@ -61,6 +61,145 @@ class AMQPClientLifecycleTest < Minitest::Test
     assert client
   end
 
+  def test_stop_closes_connection_borrowed_by_another_thread
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    borrowed = Queue.new
+    release = Queue.new
+    borrower = Thread.new do
+      client.with_connection do |conn|
+        borrowed << conn
+        release.pop
+      end
+    end
+    conn = borrowed.pop
+    client.stop
+
+    assert_predicate conn, :closed?
+  ensure
+    release << true
+    borrower&.join
+  end
+
+  # E.g. a process shutting down while the broker is unreachable, it can take the
+  # whole connect_timeout until the connect fails
+  def test_stop_does_not_wait_for_a_reconnect
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
+    connecting = Queue.new
+    release = Queue.new
+    connect = client.method(:connect)
+    stopper = nil
+    late_conn = nil
+    client.stub(:connect, lambda { |**opts|
+      connecting << true
+      release.pop
+      late_conn = connect.call(**opts)
+    }) do
+      client.with_connection(&:close)
+      connecting.pop
+      stopper = Thread.new { client.stop }
+
+      assert stopper.join(5), "stop waited for the reconnect"
+      supervisor = client.instance_variable_get(:@supervisor)
+      release << true
+
+      assert supervisor.join(5), "supervisor still running"
+      assert_predicate late_conn, :closed?
+    end
+  ensure
+    release << true
+    stopper&.join
+  end
+
+  def test_stop_ends_the_wait_between_reconnects
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 60).start
+    failed = Queue.new
+    client.stub(:connect, lambda { |**|
+      failed << true
+      raise AMQP::Client::Error, "broker down"
+    }) do
+      client.with_connection(&:close)
+      failed.pop
+      client.stop
+
+      assert client.instance_variable_get(:@supervisor).join(5), "supervisor still waiting to reconnect"
+    end
+  end
+
+  # The callback runs on the read loop, which has to be free to receive the close-ok
+  def test_stop_in_an_on_cancel_callback
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    supervisor = client.instance_variable_get(:@supervisor)
+    conn = client.with_connection { _1 }
+    q = client.queue("test.stop.on_cancel", auto_delete: true)
+    q.subscribe(on_cancel: ->(_) { client.stop }) { nil }
+    other = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").connect
+    other.channel.queue_delete("test.stop.on_cancel")
+
+    assert supervisor.join(5), "supervisor still running"
+    assert_predicate conn, :closed?
+  ensure
+    other&.close
+  end
+
+  def test_stop_returns_when_another_thread_starts_the_client_meanwhile
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}").start
+    conn = client.with_connection { _1 }
+    close = conn.method(:close)
+    stopper = conn.stub(:close, lambda {
+      close.call
+      client.start
+    }) { Thread.new { client.stop }.tap { |t| t.join(5) } }
+
+    refute_predicate stopper, :alive?
+    refute(client.with_connection(&:closed?))
+  ensure
+    client&.stop
+    stopper&.join
+  end
+
+  def test_an_old_supervisor_giving_up_leaves_a_restarted_client_alone
+    failed = Queue.new
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", max_retries: 1, on_failed: ->(e) { failed << e }).start
+    old_signal = client.instance_variable_get(:@stop_signal)
+    client.stop
+    client.start
+
+    assert client.send(:give_up_reconnecting?, 1, AMQP::Client::Error.new("broker down"), old_signal)
+    assert_predicate client, :started?
+    assert_empty failed
+  ensure
+    client&.stop
+  end
+
+  def test_restart_while_the_old_supervisor_is_connecting
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", reconnect_interval: 0.01).start
+    old_supervisor = client.instance_variable_get(:@supervisor)
+    connecting = Queue.new
+    release = Queue.new
+    connect = client.method(:connect)
+    client.stub(:connect, lambda { |**opts|
+      if Thread.current == old_supervisor
+        connecting << true
+        release.pop
+      end
+      connect.call(**opts)
+    }) do
+      client.with_connection(&:close)
+      connecting.pop
+      client.stop
+      client.start
+      conn = client.with_connection { _1 }
+      release << true
+
+      assert old_supervisor.join(5), "old supervisor still running"
+      assert_same(conn, client.with_connection { _1 })
+      refute_predicate conn, :closed?
+    end
+  ensure
+    release << true
+    client&.stop
+  end
+
   def test_set_connection_name
     skip "slow, polls HTTP mgmt API"
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", connection_name: "foobar")
@@ -100,7 +239,6 @@ class AMQPClientLifecycleTest < Minitest::Test
 
     threads = Thread.list
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", logger:).start
-    client.with_connection { _1 } # wait until supervisor's read_loop is engaged
     client.stop
     # The supervisor thread logs the disconnect, if it never does, show where that thread is
     message = -> { "missing disconnected log: #{io.string.inspect}\n#{thread_dump(Thread.list - threads)}" }
