@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+- Improved: The socket is read in 64 KiB chunks and frames are sliced out of that buffer, instead of three reads (header, payload, frame end) per frame
+- Improved: A message body that fits in one frame is copied out of the read buffer in one step, and larger bodies frame by frame, instead of going through a `StringIO`
+- Improved: Frames, message properties and header tables are decoded with fewer allocations, properties are skipped entirely when none are set
+- Improved: Acking, and any other single-frame write, is about 1.7x faster on CRuby. It is written with `write_nonblock`, which does not release the GVL, so the consumer no longer hands over to the read loop thread on every ack
+- Improved: Publishing writes the body as is, instead of first copying it into a body frame
+- Fixed: Connecting failed with `UnexpectedFrameEnd` when the network split a frame of the handshake between two reads
+
 ## [2.3.0] - 2026-12-28
 
 - Added: Clients can be used in Ractors other than the main one. They use a frozen copy of the class-level configuration, renewed on every change, and raise an error naming any registered parser or coder that isn't shareable
