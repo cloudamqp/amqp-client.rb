@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+- Added: `wait: true` on `Client#subscribe` and `Queue#subscribe` returns an inactive consumer that subscribes once the queue is no longer in exclusive use, instead of raising `AccessRefused` (#134)
+- Added: `Consumer#active?`, false while a consumer waits for its queue or for a reconnect
+- Changed: `Consumer#tag` is nil while a consumer subscribed with `wait: true` waits for its queue, as the broker only assigns a tag once it accepts the consumer. Consumers subscribed without it always have a tag
+- Added: `Error::AccessRefused#exclusive_use?` and `Error::ChannelClosed#reason`
+- Fixed: consumers that can't be resubscribed after a reconnect call their `on_cancel` and are logged at error level, instead of being dropped with only a warning. Consumers subscribed with `wait: true` wait for their queue instead
 - Added: `name:` option on `AMQP::Client.new`, same as `?name=` in the URL. `name:` wins if both are set
 - Changed: `name` is the default `connection_name` sent to the broker, so the name in your logs and in the management UI match. `connection_name:` still wins, and `$PROGRAM_NAME` is the fallback when neither is set
 - Changed: Without a name, the lifecycle log prefix is the socket's local and remote address, e.g. `AMQP::Client[10.0.0.5:47182 -> 10.0.0.9:5672]`, so 2 unnamed clients in one process log differently. RabbitMQ and LavinMQ use the same string for the connection in their broker logs. The `connection_name` client property is unchanged. `Connection#log_name` returns it

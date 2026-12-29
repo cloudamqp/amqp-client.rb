@@ -56,6 +56,7 @@ module AMQP
       @queues = {}
       @exchanges = {}
       @consumers = {}
+      @consumer_lock = Mutex.new
       @next_consumer_id = 0
       @connq = SizedQueue.new(1)
       config = self.class.current_config
@@ -116,19 +117,20 @@ module AMQP
     def stop
       return if @stopped && !@supervisor_started
 
-      conn, supervisor = @lifecycle_lock.synchronize do
+      conn, supervisor, retry_thread = @lifecycle_lock.synchronize do
         @stopped = true
         signal_stop(@stop_signal) if @stop_signal
-        [@conn, @supervisor] # another thread can start the client again meanwhile
+        [@conn, @supervisor, take_retry_thread] # another thread can start the client again meanwhile
       end
-      return unless conn # not connected, the supervisor exits by itself, also if it's busy connecting
-
-      if Thread.current == supervisor # e.g. in on_cancel, closing waits for a reply that only this thread can read
+      if conn.nil?
+        nil # not connected, the supervisor exits by itself, also if it's busy connecting
+      elsif Thread.current == supervisor # e.g. in on_cancel, closing waits for a reply that only this thread can read
         Thread.new { close_quietly(conn) }
       else
         conn.close
         supervisor.join
       end
+      stop_retry_thread(retry_thread)
       nil
     end
 
@@ -310,36 +312,47 @@ module AMQP
 
     # Consume messages from a queue
     # @param queue [String] Name of the queue to subscribe to
+    # @param exclusive [Boolean] When true no other consumer can consume from the queue
+    # @param wait [Boolean] When false {Error::AccessRefused} is raised if the queue is in exclusive use
+    #   by another consumer. When true the consumer is returned inactive instead, and subscribes once
+    #   the queue is released, retrying every reconnect_interval. It also waits like that if refused on
+    #   reconnect, where other consumers are dropped and on_cancel is called. See {Consumer#active?}
     # @param no_ack [Boolean] When false messages have to be manually acknowledged (or rejected) (default: false)
     # @param prefetch [Integer] Specify how many messages to prefetch for consumers with no_ack is false (default: 1)
     # @param worker_threads [Integer] Number of threads processing messages (default: 1)
-    # @param on_cancel [Proc] Optional proc that will be called if the consumer is cancelled by the broker
+    # @param on_cancel [Proc] Optional proc that will be called if the consumer is cancelled by the broker,
+    #   or dropped because it couldn't be resubscribed after a reconnect.
     #   The proc will be called with the consumer tag as the only argument
     # @param arguments [Hash] Custom arguments to the consumer
     # @param consumer_tag [String, nil] Custom consumer tag. Pass nil or "" to let the broker generate one.
     # @yield [Message] Delivered message from the queue
     # @return [Consumer] The consumer object, which can be used to cancel the consumer
-    def subscribe(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1,
-                  on_cancel: nil, arguments: {}, consumer_tag: nil, &blk)
+    def subscribe(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1, # rubocop:disable Metrics/ParameterLists
+                  on_cancel: nil, arguments: {}, consumer_tag: nil, wait: false, &blk)
       raise ArgumentError, "worker_threads have to be > 0" if worker_threads <= 0
 
-      with_connection do |conn|
-        ch = conn.channel
-        ch.basic_qos(prefetch)
-        consumer_id = @next_consumer_id += 1
-        on_cancel_proc = proc do |tag|
-          @consumers.delete(consumer_id)
-          on_cancel&.call(tag)
-        end
-        tag = consumer_tag.nil? ? "" : consumer_tag
-        basic_consume_args = { tag:, exclusive:, no_ack:, worker_threads:,
-                               on_cancel: on_cancel_proc, arguments: }
-        consume_ok = ch.basic_consume(queue, **basic_consume_args, &blk)
-        consumer = Consumer.new(client: self, channel_id: ch.id, id: consumer_id, block: blk,
-                                queue:, consume_ok:, prefetch:, basic_consume_args:)
-        @consumers[consumer_id] = consumer
-        consumer
+      consumer_id = @consumer_lock.synchronize { @next_consumer_id += 1 }
+      on_cancel_proc = proc do |tag|
+        @consumers.delete(consumer_id)
+        on_cancel&.call(tag)
       end
+      tag = consumer_tag.nil? ? "" : consumer_tag
+      basic_consume_args = { tag:, exclusive:, no_ack:, worker_threads:,
+                             on_cancel: on_cancel_proc, arguments: }
+      consumer = Consumer.new(client: self, channel_id: nil, id: consumer_id, block: blk, queue:,
+                              consume_ok: nil, prefetch:, basic_consume_args:, wait:)
+      begin
+        with_connection do |conn|
+          consume(conn, consumer)
+          @consumers[consumer_id] = consumer
+        end
+      rescue Error::AccessRefused => e
+        raise unless wait && e.exclusive_use?
+
+        @consumers[consumer_id] = consumer
+        retry_waiting_consumers
+      end
+      consumer
     end
 
     # Get a message from a queue
@@ -606,7 +619,12 @@ module AMQP
 
     # @api private
     def cancel_consumer(consumer)
-      @consumers.delete(consumer.id)
+      active = @consumer_lock.synchronize do
+        @consumers.delete(consumer.id)
+        consumer.active?
+      end
+      return unless active
+
       with_connection do |conn|
         ch = conn.channel(consumer.channel_id)
         begin
@@ -664,24 +682,126 @@ module AMQP
     end
 
     def restore_connection(conn)
+      dropped = []
       conn.channel(1)
       # Snapshot because @consumers can mutate while recovery is running.
-      @consumers.values.each do |consumer| # rubocop:disable Style/HashEachMethods
-        ch = conn.channel
-        ch.basic_qos(consumer.prefetch)
-        consume_ok = ch.basic_consume(consumer.queue,
-                                      **consumer.basic_consume_args,
-                                      &consumer.block)
-        consumer.update_consume_ok(consume_ok, ch.id)
-        @consumers.delete(consumer.id) if consumer.closed?
-      rescue Error::ChannelClosed => e
-        log_lifecycle(:warn, "failed to resubscribe consumer for #{consumer.queue}: #{e.message}", conn.log_name)
-        @consumers.delete(consumer.id)
-      end
+      resubscribe_all(conn, @consumers.values, dropped, restoring: true)
+      retry_waiting_consumers unless @consumers.values.all?(&:active?)
       run_on_connect_hook(conn)
       @connq << conn unless conn.closed? # it would take the place of a restarted client's connection
     rescue Error::ConnectionClosed
       nil # closed by #stop or the broker, the supervisor's read_loop handles both
+    ensure
+      report_dropped(dropped, conn)
+    end
+
+    def consume(conn, consumer)
+      ch = conn.channel
+      ch.basic_qos(consumer.prefetch)
+      consume_ok = ch.basic_consume(consumer.queue, **consumer.basic_consume_args, &consumer.block)
+      consumer.update_consume_ok(consume_ok, ch.id)
+    end
+
+    # Resubscribes the consumers that aren't active. Adds the dropped ones to dropped, with the
+    # error that dropped them, to report with #report_dropped once the connection is handed back.
+    def resubscribe_all(conn, consumers, dropped, restoring: false)
+      consumers.each do |consumer|
+        error = resubscribe(conn, consumer, restoring:)
+        dropped << [consumer, error] if error
+      end
+    end
+
+    # Subscribes a consumer that isn't active, after a reconnect or while it waits for a queue
+    # in exclusive use. A consumer subscribed with `wait: true` keeps waiting while the
+    # queue is in exclusive use, any other refusal drops the consumer and is returned.
+    # When restoring a new connection, a consumer can still be active on the old one, if the
+    # client is started again while #stop is closing it.
+    def resubscribe(conn, consumer, restoring:)
+      # Held across the basic.qos and basic.consume round trips on purpose: a cancel_consumer in
+      # between would otherwise leave a consumer on the broker that the client no longer tracks.
+      # A cancel waits for the subscribe to finish instead.
+      @consumer_lock.synchronize do
+        return if (consumer.active? && !restoring) || !@consumers.key?(consumer.id)
+
+        consume(conn, consumer)
+        @consumers.delete(consumer.id) if consumer.closed?
+      end
+      nil
+    rescue Error::ChannelClosed => e
+      if consumer.wait? && e.is_a?(Error::AccessRefused) && e.exclusive_use?
+        consumer.wait_for_queue
+        nil
+      else
+        @consumers.delete(consumer.id)
+        consumer.closed!
+        e
+      end
+    end
+
+    # Reports dropped consumers through the log and their on_cancel callback. Called without
+    # holding a connection, so that the callback can use the client, e.g. to subscribe again.
+    def report_dropped(dropped, conn)
+      dropped.each do |consumer, error|
+        message = "dropped consumer for #{consumer.queue}, resubscribe failed: #{error.message}"
+        @logger ? log_lifecycle(:error, message, conn.log_name) : warn("AMQP-Client #{message}")
+        begin
+          consumer.basic_consume_args[:on_cancel]&.call(consumer.tag)
+        rescue StandardError => e
+          warn "AMQP-Client consumer on_cancel callback error: #{e.class}: #{e.message}"
+        end
+      end
+    end
+
+    # Retries inactive consumers every reconnect_interval in a single background thread,
+    # which exits once all consumers are active again.
+    def retry_waiting_consumers
+      @consumer_lock.synchronize do
+        return if @retry_thread&.alive?
+
+        @retry_thread = Thread.new { retry_waiting_consumers_loop }.tap { |t| t.name = thread_name("consumer_retry") }
+      end
+    end
+
+    def retry_waiting_consumers_loop
+      loop do
+        sleep reconnect_interval
+        break if @stopped
+
+        waiting = @consumer_lock.synchronize do
+          @consumers.values.reject(&:active?).tap { |w| @retry_thread = nil if w.empty? }
+        end
+        break if waiting.empty?
+
+        retry_consumers(waiting)
+      end
+    end
+
+    def retry_consumers(consumers)
+      dropped = []
+      conn = nil
+      with_connection do |c|
+        conn = c
+        resubscribe_all(conn, consumers, dropped)
+      end
+    rescue Error => e
+      log_lifecycle(:warn, "consumer retry error: #{e.inspect}")
+    ensure
+      report_dropped(dropped, conn)
+    end
+
+    # @return [Thread, nil] The retry thread, which a restarted client then doesn't rely on
+    def take_retry_thread
+      @retry_thread.tap { @retry_thread = nil }
+    end
+
+    # The retry thread can be blocked waiting for a connection that will never come once the
+    # supervisor has stopped. Not killed from the retry thread itself, e.g. from on_cancel.
+    def stop_retry_thread(thread)
+      thread.kill.join if thread && thread != Thread.current
+    end
+
+    def reconnect_interval
+      @options[:reconnect_interval] || 1
     end
 
     # Runs the read loop, and reconnects when the connection is closed, until stopped
@@ -715,7 +835,7 @@ module AMQP
         break if give_up_reconnecting?(reconnect_attempts, e, stop_signal)
 
         log_reconnect_error(e)
-        stop_signal.pop(timeout: @options[:reconnect_interval] || 1) # a sleep that #stop ends
+        stop_signal.pop(timeout: reconnect_interval) # a sleep that #stop ends
       ensure
         conn = nil
         @lifecycle_lock.synchronize do
@@ -787,13 +907,15 @@ module AMQP
     def give_up_reconnecting?(reconnect_attempts, err, stop_signal)
       return false unless @max_retries && reconnect_attempts >= @max_retries
 
-      @lifecycle_lock.synchronize do
+      retry_thread = @lifecycle_lock.synchronize do
         return true if stop_signal.closed? # stopped meanwhile, and maybe started again
 
         @stopped = true
         @conn = nil
         signal_stop(stop_signal)
+        take_retry_thread
       end
+      stop_retry_thread(retry_thread)
       log_give_up(reconnect_attempts, err)
       run_on_failed_hook(err)
       true

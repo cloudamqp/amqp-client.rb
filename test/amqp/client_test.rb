@@ -157,6 +157,25 @@ class AMQPClientLifecycleTest < Minitest::Test
     stopper&.join
   end
 
+  def test_restart_while_stop_is_closing_restores_the_consumers
+    restored = Queue.new
+    client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", on_connect: ->(_) { restored << true }).start
+    restored.pop(timeout: 5)
+    q = client.queue("test.restart.while.closing", auto_delete: true)
+    consumer = q.subscribe { nil }
+    conn = client.with_connection { _1 }
+    close = conn.method(:close)
+    conn.stub(:close, lambda {
+      client.start
+      restored.pop(timeout: 5)
+      close.call
+    }) { client.stop }
+
+    assert_predicate consumer, :active?
+  ensure
+    client&.stop
+  end
+
   def test_an_old_supervisor_giving_up_leaves_a_restarted_client_alone
     failed = Queue.new
     client = AMQP::Client.new("amqp://#{TEST_AMQP_HOST}", max_retries: 1, on_failed: ->(e) { failed << e }).start
