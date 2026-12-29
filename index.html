@@ -6,14 +6,28 @@
 <title>
   File: README
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="css/style.css" type="text/css">
 
   <link rel="stylesheet" href="css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "README";
   relpath = '';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -137,6 +152,23 @@ run of consecutive failed reconnect attempts, instead of retrying forever:</p>
   <span class='label'>max_retries:</span> <span class='int'>10</span><span class='comma'>,</span>
   <span class='label'>on_failed:</span> <span class='tlambda'>-&gt;</span><span class='lparen'>(</span><span class='id identifier rubyid_err'>err</span><span class='rparen'>)</span> <span class='tlambeg'>{</span> <span class='id identifier rubyid_logger'>logger</span><span class='period'>.</span><span class='id identifier rubyid_error'>error</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>AMQP gave up reconnecting: </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_err'>err</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span> <span class='rbrace'>}</span><span class='rparen'>)</span><span class='period'>.</span><span class='id identifier rubyid_start'><span class='object_link'><a href="AMQP/Client.html#start-instance_method" title="AMQP::Client#start (method)">start</a></span></span>
 </code></pre>
+<h4 id="Exclusive_consumers">Exclusive consumers</h4>
+<p>Subscribing with <code>exclusive: true</code> raises <code>AMQP::Client::Error::AccessRefused</code>
+if the queue is already in exclusive use. Pass <code>wait: true</code> to get an
+inactive consumer instead, which subscribes once the queue is released, e.g.
+when the previous process of a rolling deploy shuts down:</p>
+<pre class="code ruby"><code class="ruby"><span class='id identifier rubyid_consumer'>consumer</span> <span class='op'>=</span> <span class='id identifier rubyid_amqp'>amqp</span><span class='period'>.</span><span class='id identifier rubyid_queue'>queue</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>jobs</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span><span class='period'>.</span><span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='label'>exclusive:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>wait:</span> <span class='kw'>true</span><span class='rparen'>)</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_msg'>msg</span><span class='op'>|</span> <span class='id identifier rubyid_process'>process</span><span class='lparen'>(</span><span class='id identifier rubyid_msg'>msg</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
+<span class='id identifier rubyid_consumer'>consumer</span><span class='period'>.</span><span class='id identifier rubyid_active?'>active?</span> <span class='comment'># =&gt; false until the queue is released
+</span></code></pre>
+<p><code>wait: true</code> works without <code>exclusive: true</code> too, for a consumer that shares the
+queue with others once the exclusive consumer is gone.</p>
+<p>The client retries every <code>reconnect_interval</code> (default 1 second). A consumer
+subscribed with <code>wait: true</code> also waits like that if it's refused on
+reconnect, e.g. because another process took the queue while this one was
+disconnected. Any other consumer that can't be resubscribed after a reconnect
+is dropped, logged at error level, and its <code>on_cancel</code> is called:</p>
+<pre class="code ruby"><code class="ruby"><span class='id identifier rubyid_amqp'>amqp</span><span class='period'>.</span><span class='id identifier rubyid_queue'>queue</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>jobs</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span><span class='period'>.</span><span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='label'>exclusive:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>on_cancel:</span> <span class='tlambda'>-&gt;</span><span class='lparen'>(</span><span class='id identifier rubyid_tag'>tag</span><span class='rparen'>)</span> <span class='tlambeg'>{</span> <span class='id identifier rubyid_shutdown'>shutdown</span> <span class='rbrace'>}</span><span class='rparen'>)</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_msg'>msg</span><span class='op'>|</span> <span class='id identifier rubyid_process'>process</span><span class='lparen'>(</span><span class='id identifier rubyid_msg'>msg</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
+</code></pre>
 <h4 id="Configuration">Configuration</h4>
 <p>Configure class-level defaults and enable built-in codecs using the <code>configure</code> method:</p>
 <pre class="code ruby"><code class="ruby"><span class='const'><span class='object_link'><a href="AMQP.html" title="AMQP (module)">AMQP</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="AMQP/Client.html" title="AMQP::Client (class)">Client</a></span></span><span class='period'>.</span><span class='id identifier rubyid_configure'><span class='object_link'><a href="AMQP/Client.html#configure-class_method" title="AMQP::Client.configure (method)">configure</a></span></span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_config'>config</span><span class='op'>|</span>
@@ -168,7 +200,7 @@ run of consecutive failed reconnect attempts, instead of retrying forever:</p>
 <span class='id identifier rubyid_client'>client</span><span class='period'>.</span><span class='id identifier rubyid_default_content_type'>default_content_type</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>text/plain</span><span class='tstring_end'>&quot;</span></span>  <span class='comment'># Override for this instance
 </span></code></pre>
 <h4 id="Lifecycle_logging_and_thread_names">Lifecycle logging and thread names</h4>
-<p>Pass <code>?name=</code> in the connection URL to identify a client instance. The same identifier appears in both lifecycle log lines and <code>Thread#name</code> for every thread the library spawns:</p>
+<p>Pass <code>name:</code> or <code>?name=</code> in the connection URL to identify a client instance. <code>name:</code> wins if you give both. The name appears in lifecycle log lines, in <code>Thread#name</code> for every thread the library spawns, and as the connection name on the broker (unless you set <code>connection_name:</code>):</p>
 <pre class="code ruby"><code class="ruby"><span class='id identifier rubyid_require'>require</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>logger</span><span class='tstring_end'>&quot;</span></span>
 
 <span class='id identifier rubyid_client'>client</span> <span class='op'>=</span> <span class='const'><span class='object_link'><a href="AMQP.html" title="AMQP (module)">AMQP</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="AMQP/Client.html" title="AMQP::Client (class)">Client</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="AMQP/Client.html#initialize-instance_method" title="AMQP::Client#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amqp://broker?name=worker-1</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>logger:</span> <span class='const'>Logger</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='gvar'>$stdout</span><span class='rparen'>)</span><span class='rparen'>)</span>
@@ -179,12 +211,28 @@ run of consecutive failed reconnect attempts, instead of retrying forever:</p>
 </span><span class='comment'>#   &quot;amqp.read_loop[worker-1] broker:5672&quot;
 </span><span class='comment'>#   &quot;amqp.heartbeat[worker-1] broker:5672&quot;  (when heartbeat &gt; 0)
 </span></code></pre>
-<p>Without <code>?name=</code>, threads use the shorter form (<code>amqp.read_loop broker:5672</code>) and the log prefix is plain <code>AMQP::Client:</code>. The <code>amqp</code> segment is kept short so <code>amqp.read_loop</code> (14 chars) still fits the 15-char <code>comm</code> field used by <code>ps -L</code> and <code>top -H</code>.</p>
+<p>Without a name, the log prefix is the socket's local and remote address, e.g. <code>AMQP::Client[10.0.0.5:47182 -&gt; 10.0.0.9:5672]:</code>. RabbitMQ and LavinMQ use the same string to name the connection, so you can find it in the broker logs (unless NAT or a proxy is in between). Threads use the shorter form (<code>amqp.read_loop broker:5672</code>) and the broker connection name is <code>$PROGRAM_NAME</code>. The <code>amqp</code> segment is kept short so <code>amqp.read_loop</code> (14 chars) still fits the 15-char <code>comm</code> field used by <code>ps -L</code> and <code>top -H</code>.</p>
 <p>When <code>logger:</code> is not set, reconnect errors still go to stderr via <code>Kernel#warn</code> so existing behavior is preserved.</p>
 <h4 id="Publishing_and_consuming_on_the_same_connection">Publishing and consuming on the same connection</h4>
 <p>Each connection is driven by a single read loop, but consumer callbacks run on their own worker threads, so a busy or slow consumer never blocks deliveries, and publishing (a socket write) is independent of the read loop. Sharing one connection for both is therefore fine in most cases.</p>
 <p>The exception is AMQP flow control. If you publish faster than the broker accepts — or the broker raises a <code>connection.blocked</code> alarm (low memory or disk) — the socket write buffer fills and publishes block. Because acknowledgements are writes too, a consumer's acks then block behind the stalled publisher, its prefetch window fills, and deliveries stop. This affects every AMQP client, but it's most visible with high-prefetch manual-ack consumers such as LavinMQ and RabbitMQ streams.</p>
 <p>To stay decoupled, use a separate <code>AMQP::Client</code> (its own connection) for heavy publishing and another for consuming, and watch for back-pressure with <code>Connection#on_blocked</code>/<code>#on_unblocked</code>.</p>
+<h4 id="Ractors">Ractors</h4>
+<p>Clients work in any Ractor. With a client per Ractor, consumers and publishers run in parallel instead of taking turns on the GVL:</p>
+<pre class="code ruby"><code class="ruby"><span class='const'><span class='object_link'><a href="AMQP.html" title="AMQP (module)">AMQP</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="AMQP/Client.html" title="AMQP::Client (class)">Client</a></span></span><span class='period'>.</span><span class='id identifier rubyid_config'><span class='object_link'><a href="AMQP/Client.html#config-class_method" title="AMQP::Client.config (method)">config</a></span></span><span class='period'>.</span><span class='id identifier rubyid_enable_builtin_codecs'><span class='object_link'><a href="AMQP/Client/Configuration.html#enable_builtin_codecs-instance_method" title="AMQP::Client::Configuration#enable_builtin_codecs (method)">enable_builtin_codecs</a></span></span>
+
+<span class='id identifier rubyid_consumers'>consumers</span> <span class='op'>=</span> <span class='const'>Array</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='int'>4</span><span class='rparen'>)</span> <span class='kw'>do</span>
+  <span class='const'>Ractor</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span> <span class='kw'>do</span>
+    <span class='id identifier rubyid_client'>client</span> <span class='op'>=</span> <span class='const'><span class='object_link'><a href="AMQP.html" title="AMQP (module)">AMQP</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="AMQP/Client.html" title="AMQP::Client (class)">Client</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="AMQP/Client.html#initialize-instance_method" title="AMQP::Client#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amqp://localhost</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span><span class='period'>.</span><span class='id identifier rubyid_start'><span class='object_link'><a href="AMQP/Client.html#start-instance_method" title="AMQP::Client#start (method)">start</a></span></span>
+    <span class='id identifier rubyid_client'>client</span><span class='period'>.</span><span class='id identifier rubyid_queue'>queue</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>orders</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span><span class='period'>.</span><span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='label'>prefetch:</span> <span class='int'>100</span><span class='rparen'>)</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_msg'>msg</span><span class='op'>|</span>
+      <span class='const'>Order</span><span class='period'>.</span><span class='id identifier rubyid_process'>process</span><span class='lparen'>(</span><span class='id identifier rubyid_msg'>msg</span><span class='period'>.</span><span class='id identifier rubyid_parse'>parse</span><span class='rparen'>)</span>
+    <span class='kw'>end</span>
+    <span class='id identifier rubyid_sleep'>sleep</span>
+  <span class='kw'>end</span>
+<span class='kw'>end</span>
+</code></pre>
+<p>Configure the client in the main Ractor, other Ractors use a frozen copy of the configuration that follows every change. A client, and its connection, can't be passed between Ractors, so give each Ractor its own.</p>
+<p>Parsers and coders have to be shareable to be used in other Ractors, the built-in ones are. Make a custom one shareable, e.g. with <code>Ractor.make_shareable(MsgPackParser)</code>, before registering it. Otherwise <code>AMQP::Client.new</code> raises an error naming it, outside the main Ractor.</p>
 <h3 id="Low_level_API">Low level API</h3>
 <p>This API matches the AMQP protocol very well, it can do everything the protocol allows, but requires some knowledge about the protocol, and doesn't handle reconnects.</p>
 <pre class="code ruby"><code class="ruby"><span class='id identifier rubyid_require'>require</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amqp-client</span><span class='tstring_end'>&quot;</span></span>
@@ -222,6 +270,7 @@ run of consecutive failed reconnect attempts, instead of retrying forever:</p>
 </code></pre>
 <h2 id="Development">Development</h2>
 <p>After checking out the repo, run <code>bin/setup</code> to install dependencies. Then, run <code>rake test</code> to run the tests. You can also run <code>bin/console</code> for an interactive prompt that will allow you to experiment.</p>
+<p>The gem requires json and openssl without depending on them. Testing every version isn't reasonable, so CI tests with the latest and with the ones Ruby ships. The bundle has the latest. To test with the shipped ones, run <code>BUNDLE_WITHOUT=&quot;benchmark default_gems rubocop&quot; bundle exec rake</code>.</p>
 <p>To install this gem onto your local machine, run <code>bundle exec rake install</code>.</p>
 <h3 id="RabbitMQ_Connection_Blocked_tests">RabbitMQ Connection.Blocked tests</h3>
 <p>The RabbitMQ <code>Connection.Blocked</code> tests change the broker memory watermark with <code>sudo rabbitmqctl</code>. They are skipped unless <code>RUN_RABBITMQ_CONNECTION_BLOCKED_TESTS</code> is set to <code>1</code> or <code>true</code>:</p>
@@ -289,9 +338,9 @@ rake release:push_tag
 <p>The gem is available as open source under the terms of the <a href="https://opensource.org/licenses/MIT">MIT License</a>.</p></div></div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:16 2026 by
+  Generated on Tue Dec 29 09:45:56 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>

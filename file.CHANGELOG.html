@@ -6,14 +6,28 @@
 <title>
   File: CHANGELOG
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="css/style.css" type="text/css">
 
   <link rel="stylesheet" href="css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "CHANGELOG";
   relpath = '';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -60,6 +75,37 @@
       </div>
 
       <div id="content"><div id='filecontents'><h2 id="_Unreleased_">[Unreleased]</h2>
+<h2 id="_2_4_0____2026_12_29">[2.4.0] - 2026-12-29</h2>
+<ul>
+<li>Added: <code>wait: true</code> on <code>Client#subscribe</code> and <code>Queue#subscribe</code> returns an inactive consumer that subscribes once the queue is no longer in exclusive use, instead of raising <code>AccessRefused</code> (#134)</li>
+<li>Added: <code>Consumer#active?</code>, false while a consumer waits for its queue or for a reconnect</li>
+<li>Changed: <code>Consumer#tag</code> is nil while a consumer subscribed with <code>wait: true</code> waits for its queue, as the broker only assigns a tag once it accepts the consumer. Consumers subscribed without it always have a tag</li>
+<li>Added: <code>Error::AccessRefused#exclusive_use?</code> and <code>Error::ChannelClosed#reason</code></li>
+<li>Fixed: consumers that can't be resubscribed after a reconnect call their <code>on_cancel</code> and are logged at error level, instead of being dropped with only a warning. Consumers subscribed with <code>wait: true</code> wait for their queue instead</li>
+<li>Added: <code>name:</code> option on <code>AMQP::Client.new</code>, same as <code>?name=</code> in the URL. <code>name:</code> wins if both are set</li>
+<li>Changed: <code>name</code> is the default <code>connection_name</code> sent to the broker, so the name in your logs and in the management UI match. <code>connection_name:</code> still wins, and <code>$PROGRAM_NAME</code> is the fallback when neither is set</li>
+<li>Changed: Without a name, the lifecycle log prefix is the socket's local and remote address, e.g. <code>AMQP::Client[10.0.0.5:47182 -&gt; 10.0.0.9:5672]</code>, so 2 unnamed clients in one process log differently. RabbitMQ and LavinMQ use the same string for the connection in their broker logs. The <code>connection_name</code> client property is unchanged. <code>Connection#log_name</code> returns it</li>
+<li>Improved: The socket is read in 64 KiB chunks and frames are sliced out of that buffer, instead of three reads (header, payload, frame end) per frame</li>
+<li>Improved: A message body that fits in one frame is copied out of the read buffer in one step, and larger bodies frame by frame, instead of going through a <code>StringIO</code></li>
+<li>Improved: Frames, message properties and header tables are decoded with fewer allocations, properties are skipped entirely when none are set</li>
+<li>Improved: Acking, and any other single-frame write, is about 1.7x faster on CRuby. It is written with <code>write_nonblock</code>, which does not release the GVL, so the consumer no longer hands over to the read loop thread on every ack</li>
+<li>Improved: Publishing writes the body as is, instead of first copying it into a body frame</li>
+<li>Fixed: Connecting failed with <code>UnexpectedFrameEnd</code> when the network split a frame of the handshake between two reads</li>
+<li>Fixed: <code>Client#stop</code> didn't close the connection while another thread was using it (e.g. mid-publish), or right after <code>#start</code>, leaving it open with its consumers, which kept e.g. an exclusive consumer from being taken over (#136). <code>#stop</code> now always closes the connection, and returns once the supervisor has exited, except during a reconnect or in a callback on the read loop, where it returns at once. Operations that other threads have in flight raise <code>ConnectionClosed</code></li>
+<li>Fixed: A message or reply that arrived for a channel that had just been closed by the client, or by <code>Connection#close</code>, ended the read loop, which dropped the whole connection without a word. <code>Connection#close</code> could then raise <code>ConnectionClosed</code></li>
+</ul>
+<h2 id="_2_3_0____2026_12_28">[2.3.0] - 2026-12-28</h2>
+<ul>
+<li>Added: Clients can be used in Ractors other than the main one. They use a frozen copy of the class-level configuration, renewed on every change, and raise an error naming any registered parser or coder that isn't shareable</li>
+<li>Fixed: Connecting from a Ractor other than the main one failed in the handshake, reading <code>$PROGRAM_NAME</code> and the not fully frozen <code>CLIENT_PROPERTIES</code></li>
+<li>Changed: The built-in parsers and coders are frozen, so they can be shared between Ractors, and the JSON parser serializes with <code>JSON.generate</code> instead of <code>JSON.dump</code>, which in json &lt; 3 reads global options</li>
+<li>Fixed: Heartbeats are now sent by idle connections and by connections that only receive, e.g. a <code>no_ack</code> consumer. Received frames, including the broker's own heartbeats, counted as activity, so such a connection rarely or never sent heartbeats and could be closed by the broker for missing them</li>
+<li>Fixed: Header table fields of type <code>s</code> and <code>u</code> (16-bit integers) were decoded with native instead of network byte order, and <code>x</code> (byte array) returned the length prefix instead of the bytes</li>
+<li>Added: With heartbeats, the connection is closed when nothing has been received from the broker for two heartbeat timeouts, which also ends a <code>Connection#close</code> or <code>Client#stop</code> waiting for the broker's reply. Before, nothing noticed a broker that was hung, and the client's own heartbeats kept TCP keepalive from noticing one that was unreachable</li>
+<li>Fixed: A publish on a channel in confirm mode that raised while encoding, e.g. on an unsupported header value, left behind a delivery tag the broker never confirmed. Every later <code>wait_for_confirms</code> on the channel, and so <code>Client#publish</code>, then blocked forever</li>
+<li>Fixed: Integer header/argument values outside the signed 32-bit range were encoded as 32-bit, silently wrapping (e.g. <code>2**31</code> arrived as <code>-2**31</code>, and large negative values like <code>-(2**53 - 1)</code> arrived corrupted). Integers now use the smallest signed integer type (32- or 64-bit) that holds them, and encoding raises <code>ArgumentError</code> for integers outside the signed 64-bit range instead of sending a wrapped value</li>
+<li>Fixed: A <code>basic.cancel</code> from the broker that asks for a reply raised <code>TypeError</code> on the read loop and closed the connection. The client now answers with <code>basic.cancel-ok</code> on the channel of the consumer, in a frame with the right size (#172)</li>
+</ul>
 <h2 id="_2_2_0____2026_08_31">[2.2.0] - 2026-08-31</h2>
 <ul>
 <li>Added: <code>Client#queue(nil)</code> and <code>Client#queue(&quot;&quot;)</code> declare a server-named queue and return a <code>Queue</code> with the broker-assigned name.</li>
@@ -231,9 +277,9 @@
 </ul></div></div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:17 2026 by
+  Generated on Tue Dec 29 09:45:56 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>

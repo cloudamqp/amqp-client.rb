@@ -6,14 +6,28 @@
 <title>
   Class: AMQP::Client::Connection
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="../../css/style.css" type="text/css">
 
   <link rel="stylesheet" href="../../css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="../../lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "AMQP::Client::Connection";
   relpath = '../../';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="../../js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="../../lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -61,7 +76,7 @@
         <div class="clear"></div>
       </div>
 
-      <div id="content"><h1>Class: AMQP::Client::Connection
+      <div id="content"><h1>Class: AMQP::<wbr>Client::<wbr>Connection
   
   
   
@@ -180,6 +195,33 @@
 
   
     <span class="summary_desc"><div class='inline'><p>The max frame size negotiated between the client and the broker.</p></div></span>
+  
+</li>
+
+    
+      <li class="public ">
+  <span class="summary_signature">
+    
+      <a href="#log_name-instance_method" title="#log_name (instance method)">#<strong>log_name</strong>  &#x21d2; String </a>
+    
+
+    
+  </span>
+  
+  
+  
+    
+      <span class="note title readonly">readonly</span>
+    
+    
+  
+  
+  
+  
+  
+
+  
+    <span class="summary_desc"><div class='inline'><p>Identifies this connection in log lines: the name, else the socket's local and remote address (the same string RabbitMQ and LavinMQ use to name the connection), else a random id.</p></div></span>
   
 </li>
 
@@ -593,7 +635,7 @@ otherwise the user have to run it explicitly, without <span class='object_link'>
         &mdash;
         <div class='inline'><p>Instance identifier embedded in thread names
 (e.g. &quot;amqp.read_<a href="name">loop</a> host:port&quot;) and lifecycle log prefixes.
-Usually sourced from the URL's <code>?name=</code> query param by <span class='object_link'><a href="../Client.html" title="AMQP::Client (class)">AMQP::Client</a></span>.</p></div>
+It is also the default connection_name. Usually sourced from <code>?name=</code> or <code>name:</code> by <span class='object_link'><a href="../Client.html" title="AMQP::Client (class)">AMQP::Client</a></span>.</p></div>
       
     </li>
   
@@ -631,16 +673,16 @@ Usually sourced from the URL's <code>?name=</code> query param by <span class='o
       
         <li>
           <span class="name">connection_name</span>
-          <span class="type">(<tt>Boolean</tt>)</span>
+          <span class="type">(<tt>String</tt>)</span>
           <span class="default">
             
               &mdash; default:
-              <tt>PROGRAM_NAME</tt>
+              <tt>name or PROGRAM_NAME</tt>
             
           </span>
           
-            &mdash; <div class='inline'><p>Set a name for the connection to be able to identify
-the client from the broker</p></div>
+            &mdash; <div class='inline'><p>Set a name for the connection to be able
+to identify the client from the broker</p></div>
           
         </li>
       
@@ -682,7 +724,8 @@ the client from the broker</p></div>
             
           </span>
           
-            &mdash; <div class='inline'><p>Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead</p></div>
+            &mdash; <div class='inline'><p>Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead.
+With heartbeats, the connection is closed if nothing is received from the broker for twice the timeout</p></div>
           
         </li>
       
@@ -733,6 +776,19 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
     </ul>
   
 
+<p class="tag_title">Raises:</p>
+<ul class="raise">
+  
+    <li>
+      
+      
+        <span class='type'>(<tt>ArgumentError</tt>)</span>
+      
+      
+      
+    </li>
+  
+</ul>
 
 </div><table class="source_code">
   <tr>
@@ -740,8 +796,6 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
       <pre class="lines">
 
 
-34
-35
 36
 37
 38
@@ -779,12 +833,22 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
 70
 71
 72
-73</pre>
+73
+74
+75
+76
+77
+78
+79
+80
+81</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 34</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 36</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>read_loop_thread:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>codec_registry:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>strict_coding:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>name:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>name must be a String or nil, got </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span> <span class='kw'>unless</span> <span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span> <span class='op'>||</span> <span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='const'>String</span><span class='rparen'>)</span>
+
   <span class='id identifier rubyid_uri'>uri</span> <span class='op'>=</span> <span class='const'>URI</span><span class='period'>.</span><span class='id identifier rubyid_parse'>parse</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_tls'>tls</span> <span class='op'>=</span> <span class='id identifier rubyid_uri'>uri</span><span class='period'>.</span><span class='id identifier rubyid_scheme'>scheme</span> <span class='op'>==</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amqps</span><span class='tstring_end'>&quot;</span></span>
   <span class='id identifier rubyid_port'>port</span> <span class='op'>=</span> <span class='id identifier rubyid_port_from_env'>port_from_env</span> <span class='op'>||</span> <span class='id identifier rubyid_uri'>uri</span><span class='period'>.</span><span class='id identifier rubyid_port'>port</span> <span class='op'>||</span> <span class='lparen'>(</span><span class='id identifier rubyid_tls'>tls</span> <span class='op'>?</span> <span class='int'>5671</span> <span class='op'>:</span> <span class='int'>5672</span><span class='rparen'>)</span>
@@ -796,10 +860,11 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
 
   <span class='ivar'>@host</span> <span class='op'>=</span> <span class='id identifier rubyid_host'>host</span>
   <span class='ivar'>@port</span> <span class='op'>=</span> <span class='id identifier rubyid_port'>port</span>
-  <span class='ivar'>@name</span> <span class='op'>=</span> <span class='id identifier rubyid_name'>name</span>
+  <span class='ivar'>@name</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='id identifier rubyid_options'>options</span><span class='lbracket'>[</span><span class='symbol'>:name</span><span class='rbracket'>]</span><span class='rbracket'>]</span><span class='period'>.</span><span class='id identifier rubyid_find'>find</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_n'>n</span><span class='op'>|</span> <span class='id identifier rubyid_n'>n</span> <span class='op'>&amp;&amp;</span> <span class='op'>!</span><span class='id identifier rubyid_n'>n</span><span class='period'>.</span><span class='id identifier rubyid_empty?'>empty?</span> <span class='rbrace'>}</span>
 
   <span class='id identifier rubyid_socket'>socket</span> <span class='op'>=</span> <span class='id identifier rubyid_open_socket'>open_socket</span><span class='lparen'>(</span><span class='id identifier rubyid_host'>host</span><span class='comma'>,</span> <span class='id identifier rubyid_port'>port</span><span class='comma'>,</span> <span class='id identifier rubyid_tls'>tls</span><span class='comma'>,</span> <span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_channel_max'>channel_max</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_max'>frame_max</span><span class='comma'>,</span> <span class='id identifier rubyid_heartbeat'>heartbeat</span> <span class='op'>=</span> <span class='id identifier rubyid_establish'>establish</span><span class='lparen'>(</span><span class='id identifier rubyid_socket'>socket</span><span class='comma'>,</span> <span class='id identifier rubyid_user'>user</span><span class='comma'>,</span> <span class='id identifier rubyid_password'>password</span><span class='comma'>,</span> <span class='id identifier rubyid_vhost'>vhost</span><span class='comma'>,</span> <span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
+  <span class='ivar'>@log_name</span> <span class='op'>=</span> <span class='ivar'>@name</span> <span class='op'>||</span> <span class='id identifier rubyid_address_pair'>address_pair</span><span class='lparen'>(</span><span class='id identifier rubyid_socket'>socket</span><span class='rparen'>)</span>
 
   <span class='ivar'>@socket</span> <span class='op'>=</span> <span class='id identifier rubyid_socket'>socket</span>
   <span class='ivar'>@channel_max</span> <span class='op'>=</span> <span class='id identifier rubyid_channel_max'>channel_max</span><span class='period'>.</span><span class='id identifier rubyid_zero?'>zero?</span> <span class='op'>?</span> <span class='int'>65_536</span> <span class='op'>:</span> <span class='id identifier rubyid_channel_max'>channel_max</span>
@@ -818,6 +883,9 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
 
   <span class='comment'># Only used with heartbeats
 </span>  <span class='ivar'>@last_activity_time</span> <span class='op'>=</span> <span class='const'>Process</span><span class='period'>.</span><span class='id identifier rubyid_clock_gettime'>clock_gettime</span><span class='lparen'>(</span><span class='const'>Process</span><span class='op'>::</span><span class='const'>CLOCK_MONOTONIC</span><span class='rparen'>)</span>
+  <span class='ivar'>@reads</span> <span class='op'>=</span> <span class='int'>0</span>
+  <span class='ivar'>@reading</span> <span class='op'>=</span> <span class='kw'>false</span> <span class='comment'># true while the read loop waits for the broker
+</span>  <span class='id identifier rubyid_start_heartbeats'>start_heartbeats</span><span class='lparen'>(</span><span class='id identifier rubyid_heartbeat'>heartbeat</span><span class='rparen'>)</span> <span class='kw'>if</span> <span class='id identifier rubyid_heartbeat'>heartbeat</span><span class='period'>.</span><span class='id identifier rubyid_positive?'>positive?</span>
 
   <span class='kw'>return</span> <span class='kw'>unless</span> <span class='id identifier rubyid_read_loop_thread'>read_loop_thread</span>
 
@@ -873,12 +941,12 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
       <pre class="lines">
 
 
-108
-109
-110</pre>
+121
+122
+123</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 108</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 121</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_codec_registry'>codec_registry</span>
   <span class='ivar'>@codec_registry</span>
@@ -927,15 +995,70 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
       <pre class="lines">
 
 
-104
-105
-106</pre>
+117
+118
+119</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 104</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 117</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_frame_max'>frame_max</span>
   <span class='ivar'>@frame_max</span>
+<span class='kw'>end</span></pre>
+    </td>
+  </tr>
+</table>
+</div>
+    
+      
+      <span id=""></span>
+      <div class="method_details ">
+  <h3 class="signature " id="log_name-instance_method">
+  
+    #<strong>log_name</strong>  &#x21d2; <tt>String</tt>  <span class="extras">(readonly)</span>
+  
+
+  
+
+  
+</h3><div class="docstring">
+  <div class="discussion">
+    <p>Identifies this connection in log lines: the name, else the socket's local and remote address
+(the same string RabbitMQ and LavinMQ use to name the connection), else a random id</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+<p class="tag_title">Returns:</p>
+<ul class="return">
+  
+    <li>
+      
+      
+        <span class='type'>(<tt>String</tt>)</span>
+      
+      
+      
+    </li>
+  
+</ul>
+
+</div><table class="source_code">
+  <tr>
+    <td>
+      <pre class="lines">
+
+
+96
+97
+98</pre>
+    </td>
+    <td>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 96</span>
+
+<span class='kw'>def</span> <span class='id identifier rubyid_log_name'>log_name</span>
+  <span class='ivar'>@log_name</span>
 <span class='kw'>end</span></pre>
     </td>
   </tr>
@@ -981,12 +1104,12 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
       <pre class="lines">
 
 
-112
-113
-114</pre>
+125
+126
+127</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 112</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 125</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_strict_coding'>strict_coding</span>
   <span class='ivar'>@strict_coding</span>
@@ -1035,12 +1158,12 @@ Maxium allowed is 65_536.  The smallest of the client's and the broker's value w
       <pre class="lines">
 
 
-98
-99
-100</pre>
+111
+112
+113</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 98</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 111</span>
 
 <span class='kw'>def</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_connect'>connect</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span><span class='comma'>,</span> <span class='label'>read_loop_thread:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span><span class='comma'>,</span> <span class='label'>read_loop_thread:</span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
@@ -1104,12 +1227,12 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-91
-92
-93</pre>
+104
+105
+106</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 91</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 104</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_blocked?'>blocked?</span>
   <span class='op'>!</span><span class='ivar'>@blocked</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span>
@@ -1189,28 +1312,32 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-124
-125
-126
-127
-128
-129
-130
-131
-132
-133
-134
-135
-136
 137
 138
 139
 140
 141
-142</pre>
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 124</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 137</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_channel'>channel</span><span class='lparen'>(</span><span class='id identifier rubyid_id'>id</span> <span class='op'>=</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>Channel ID cannot be 0</span><span class='tstring_end'>&quot;</span></span> <span class='kw'>if</span> <span class='id identifier rubyid_id'>id</span><span class='op'>&amp;.</span><span class='id identifier rubyid_zero?'>zero?</span>
@@ -1218,6 +1345,10 @@ Use the #on_blocked callback to get notified when the server is resource constra
   <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>Channel ID higher than connection&#39;s channel max </span><span class='embexpr_beg'>#{</span><span class='ivar'>@channel_max</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span> <span class='kw'>if</span> <span class='id identifier rubyid_id'>id</span> <span class='op'>&amp;&amp;</span> <span class='id identifier rubyid_id'>id</span> <span class='op'>&gt;</span> <span class='ivar'>@channel_max</span>
 
   <span class='id identifier rubyid_ch'>ch</span> <span class='op'>=</span> <span class='ivar'>@channels_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
+    <span class='comment'># Checked under the lock read_loop takes to close all channels, so a channel
+</span>    <span class='comment'># added after that would otherwise never be closed and #open would hang
+</span>    <span class='id identifier rubyid_raise'>raise</span> <span class='const'><span class='object_link'><a href="Error.html" title="AMQP::Client::Error (class)">Error</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="Error/ConnectionClosed.html" title="AMQP::Client::Error::ConnectionClosed (class)">ConnectionClosed</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="Error/ConnectionClosed.html#initialize-instance_method" title="AMQP::Client::Error::ConnectionClosed#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='op'>*</span><span class='ivar'>@closed</span><span class='rparen'>)</span> <span class='kw'>if</span> <span class='ivar'>@closed</span>
+
     <span class='kw'>if</span> <span class='id identifier rubyid_id'>id</span>
       <span class='ivar'>@channels</span><span class='lbracket'>[</span><span class='id identifier rubyid_id'>id</span><span class='rbracket'>]</span> <span class='op'>||=</span> <span class='const'><span class='object_link'><a href="Connection/Channel.html" title="AMQP::Client::Connection::Channel (class)">Channel</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='kw'>self</span><span class='comma'>,</span> <span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
     <span class='kw'>else</span>
@@ -1306,28 +1437,28 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-160
-161
-162
-163
-164
-165
-166
-167
-168
-169
-170
-171
-172</pre>
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 160</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 177</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_close'>close</span><span class='lparen'>(</span><span class='label'>reason:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>code:</span> <span class='int'>200</span><span class='rparen'>)</span>
   <span class='kw'>return</span> <span class='kw'>if</span> <span class='ivar'>@closed</span>
 
   <span class='ivar'>@closed</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='id identifier rubyid_code'>code</span><span class='comma'>,</span> <span class='id identifier rubyid_reason'>reason</span><span class='rbracket'>]</span>
-  <span class='ivar'>@channels</span><span class='period'>.</span><span class='id identifier rubyid_each_value'>each_value</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_ch'>ch</span><span class='op'>|</span> <span class='id identifier rubyid_ch'>ch</span><span class='period'>.</span><span class='id identifier rubyid_closed!'>closed!</span><span class='lparen'>(</span><span class='symbol'>:connection</span><span class='comma'>,</span> <span class='id identifier rubyid_code'>code</span><span class='comma'>,</span> <span class='id identifier rubyid_reason'>reason</span><span class='comma'>,</span> <span class='int'>0</span><span class='comma'>,</span> <span class='int'>0</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
+  <span class='ivar'>@channels_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='lbrace'>{</span> <span class='ivar'>@channels</span><span class='period'>.</span><span class='id identifier rubyid_values'>values</span> <span class='rbrace'>}</span><span class='period'>.</span><span class='id identifier rubyid_each'>each</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_ch'>ch</span><span class='op'>|</span> <span class='id identifier rubyid_ch'>ch</span><span class='period'>.</span><span class='id identifier rubyid_closed!'>closed!</span><span class='lparen'>(</span><span class='symbol'>:connection</span><span class='comma'>,</span> <span class='id identifier rubyid_code'>code</span><span class='comma'>,</span> <span class='id identifier rubyid_reason'>reason</span><span class='comma'>,</span> <span class='int'>0</span><span class='comma'>,</span> <span class='int'>0</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
   <span class='kw'>if</span> <span class='ivar'>@blocked</span>
     <span class='ivar'>@socket</span><span class='period'>.</span><span class='id identifier rubyid_close'>close</span>
   <span class='kw'>else</span>
@@ -1378,12 +1509,12 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-186
-187
-188</pre>
+203
+204
+205</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 186</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 203</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_closed?'>closed?</span>
   <span class='op'>!</span><span class='ivar'>@closed</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span>
@@ -1446,13 +1577,13 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-195
-196
-197
-198</pre>
+212
+213
+214
+215</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 195</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 212</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_on_blocked'>on_blocked</span><span class='lparen'>(</span><span class='op'>&amp;</span><span class='id identifier rubyid_blk'>blk</span><span class='rparen'>)</span>
   <span class='ivar'>@on_blocked</span> <span class='op'>=</span> <span class='id identifier rubyid_blk'>blk</span>
@@ -1513,13 +1644,13 @@ Use the #on_blocked callback to get notified when the server is resource constra
       <pre class="lines">
 
 
-203
-204
-205
-206</pre>
+220
+221
+222
+223</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 203</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 220</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_on_unblocked'>on_unblocked</span><span class='lparen'>(</span><span class='op'>&amp;</span><span class='id identifier rubyid_blk'>blk</span><span class='rparen'>)</span>
   <span class='ivar'>@on_unblocked</span> <span class='op'>=</span> <span class='id identifier rubyid_blk'>blk</span>
@@ -1568,32 +1699,6 @@ Blocks until the connection is closed. Normally run as a background thread autom
       <pre class="lines">
 
 
-228
-229
-230
-231
-232
-233
-234
-235
-236
-237
-238
-239
-240
-241
-242
-243
-244
-245
-246
-247
-248
-249
-250
-251
-252
-253
 254
 255
 256
@@ -1614,39 +1719,101 @@ Blocks until the connection is closed. Normally run as a background thread autom
 271
 272
 273
-274</pre>
+274
+275
+276
+277
+278
+279
+280
+281
+282
+283
+284
+285
+286
+287
+288
+289
+290
+291
+292
+293
+294
+295
+296
+297
+298
+299
+300
+301
+302
+303
+304
+305
+306
+307
+308
+309
+310
+311
+312
+313
+314
+315
+316
+317
+318</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 228</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 254</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_read_loop'>read_loop</span>
   <span class='comment'># read more often than write so that channel errors crop up early
 </span>  <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_current'>current</span><span class='period'>.</span><span class='id identifier rubyid_priority'>priority</span> <span class='op'>+=</span> <span class='int'>1</span>
   <span class='id identifier rubyid_socket'>socket</span> <span class='op'>=</span> <span class='ivar'>@socket</span>
   <span class='id identifier rubyid_frame_max'>frame_max</span> <span class='op'>=</span> <span class='ivar'>@frame_max</span>
-  <span class='id identifier rubyid_frame_start'>frame_start</span> <span class='op'>=</span> <span class='const'>String</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>capacity:</span> <span class='int'>7</span><span class='rparen'>)</span>
-  <span class='id identifier rubyid_frame_buffer'>frame_buffer</span> <span class='op'>=</span> <span class='const'>String</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>capacity:</span> <span class='id identifier rubyid_frame_max'>frame_max</span><span class='rparen'>)</span>
+  <span class='comment'># Read the socket in large chunks and slice frames out of the buffer,
+</span>  <span class='comment'># far fewer IO calls than reading each frame header, payload and end separately
+</span>  <span class='id identifier rubyid_buf_size'>buf_size</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='const'>READ_BUFFER_SIZE</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_max'>frame_max</span> <span class='op'>+</span> <span class='int'>8</span><span class='rbracket'>]</span><span class='period'>.</span><span class='id identifier rubyid_max'>max</span> <span class='comment'># always room for a whole frame
+</span>  <span class='id identifier rubyid_buf'>buf</span> <span class='op'>=</span> <span class='const'>String</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>capacity:</span> <span class='id identifier rubyid_buf_size'>buf_size</span><span class='comma'>,</span> <span class='label'>encoding:</span> <span class='const'>Encoding</span><span class='op'>::</span><span class='const'>BINARY</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_chunk'>chunk</span> <span class='op'>=</span> <span class='const'>String</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>capacity:</span> <span class='id identifier rubyid_buf_size'>buf_size</span><span class='comma'>,</span> <span class='label'>encoding:</span> <span class='const'>Encoding</span><span class='op'>::</span><span class='const'>BINARY</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_pos'>pos</span> <span class='op'>=</span> <span class='int'>0</span>
   <span class='id identifier rubyid_loop'>loop</span> <span class='kw'>do</span>
-    <span class='id identifier rubyid_socket'>socket</span><span class='period'>.</span><span class='id identifier rubyid_read'>read</span><span class='lparen'>(</span><span class='int'>7</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_start'>frame_start</span><span class='rparen'>)</span> <span class='op'>||</span> <span class='id identifier rubyid_raise'>raise</span><span class='lparen'>(</span><span class='const'>IOError</span><span class='rparen'>)</span>
-    <span class='id identifier rubyid_type'>type</span><span class='comma'>,</span> <span class='id identifier rubyid_channel_id'>channel_id</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>=</span> <span class='id identifier rubyid_frame_start'>frame_start</span><span class='period'>.</span><span class='id identifier rubyid_unpack'>unpack</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>C S&gt; L&gt;</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
+    <span class='kw'>if</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_bytesize'>bytesize</span> <span class='op'>-</span> <span class='id identifier rubyid_pos'>pos</span> <span class='op'>&lt;</span> <span class='int'>7</span>
+      <span class='id identifier rubyid_fill_read_buffer'>fill_read_buffer</span><span class='lparen'>(</span><span class='id identifier rubyid_socket'>socket</span><span class='comma'>,</span> <span class='id identifier rubyid_buf'>buf</span><span class='comma'>,</span> <span class='id identifier rubyid_pos'>pos</span><span class='comma'>,</span> <span class='int'>7</span><span class='comma'>,</span> <span class='id identifier rubyid_buf_size'>buf_size</span><span class='comma'>,</span> <span class='id identifier rubyid_chunk'>chunk</span><span class='rparen'>)</span>
+      <span class='id identifier rubyid_pos'>pos</span> <span class='op'>=</span> <span class='int'>0</span>
+    <span class='kw'>end</span>
+    <span class='id identifier rubyid_type'>type</span> <span class='op'>=</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_getbyte'>getbyte</span><span class='lparen'>(</span><span class='id identifier rubyid_pos'>pos</span><span class='rparen'>)</span>
+    <span class='id identifier rubyid_channel_id'>channel_id</span> <span class='op'>=</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_unpack1'>unpack1</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>S&gt;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>offset:</span> <span class='id identifier rubyid_pos'>pos</span> <span class='op'>+</span> <span class='int'>1</span><span class='rparen'>)</span>
+    <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>=</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_unpack1'>unpack1</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>L&gt;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>offset:</span> <span class='id identifier rubyid_pos'>pos</span> <span class='op'>+</span> <span class='int'>3</span><span class='rparen'>)</span>
     <span class='id identifier rubyid_frame_max'>frame_max</span> <span class='op'>&gt;=</span> <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>||</span>
       <span class='id identifier rubyid_raise'>raise</span><span class='lparen'>(</span><span class='const'><span class='object_link'><a href="Error.html" title="AMQP::Client::Error (class)">Error</a></span></span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>Frame size </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_frame_size'>frame_size</span><span class='embexpr_end'>}</span><span class='tstring_content'> larger than negotiated max frame size </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_frame_max'>frame_max</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
 
-    <span class='comment'># read the frame content
-</span>    <span class='id identifier rubyid_socket'>socket</span><span class='period'>.</span><span class='id identifier rubyid_read'>read</span><span class='lparen'>(</span><span class='id identifier rubyid_frame_size'>frame_size</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_buffer'>frame_buffer</span><span class='rparen'>)</span> <span class='op'>||</span> <span class='id identifier rubyid_raise'>raise</span><span class='lparen'>(</span><span class='const'>IOError</span><span class='rparen'>)</span>
+    <span class='kw'>if</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_bytesize'>bytesize</span> <span class='op'>-</span> <span class='id identifier rubyid_pos'>pos</span> <span class='op'>&lt;</span> <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>+</span> <span class='int'>8</span>
+      <span class='id identifier rubyid_fill_read_buffer'>fill_read_buffer</span><span class='lparen'>(</span><span class='id identifier rubyid_socket'>socket</span><span class='comma'>,</span> <span class='id identifier rubyid_buf'>buf</span><span class='comma'>,</span> <span class='id identifier rubyid_pos'>pos</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>+</span> <span class='int'>8</span><span class='comma'>,</span> <span class='id identifier rubyid_buf_size'>buf_size</span><span class='comma'>,</span> <span class='id identifier rubyid_chunk'>chunk</span><span class='rparen'>)</span>
+      <span class='id identifier rubyid_pos'>pos</span> <span class='op'>=</span> <span class='int'>0</span>
+    <span class='kw'>end</span>
 
     <span class='comment'># make sure that the frame end is correct
-</span>    <span class='id identifier rubyid_frame_end'>frame_end</span> <span class='op'>=</span> <span class='id identifier rubyid_socket'>socket</span><span class='period'>.</span><span class='id identifier rubyid_readchar'>readchar</span><span class='period'>.</span><span class='id identifier rubyid_ord'>ord</span>
+</span>    <span class='id identifier rubyid_frame_end'>frame_end</span> <span class='op'>=</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_getbyte'>getbyte</span><span class='lparen'>(</span><span class='id identifier rubyid_pos'>pos</span> <span class='op'>+</span> <span class='int'>7</span> <span class='op'>+</span> <span class='id identifier rubyid_frame_size'>frame_size</span><span class='rparen'>)</span>
     <span class='id identifier rubyid_raise'>raise</span> <span class='const'><span class='object_link'><a href="Error.html" title="AMQP::Client::Error (class)">Error</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="Error/UnexpectedFrameEnd.html" title="AMQP::Client::Error::UnexpectedFrameEnd (class)">UnexpectedFrameEnd</a></span></span><span class='comma'>,</span> <span class='id identifier rubyid_frame_end'>frame_end</span> <span class='kw'>if</span> <span class='id identifier rubyid_frame_end'>frame_end</span> <span class='op'>!=</span> <span class='int'>206</span>
 
-    <span class='comment'># parse the frame, will return false if a close frame was received
-</span>    <span class='id identifier rubyid_parse_frame'>parse_frame</span><span class='lparen'>(</span><span class='id identifier rubyid_type'>type</span><span class='comma'>,</span> <span class='id identifier rubyid_channel_id'>channel_id</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_buffer'>frame_buffer</span><span class='rparen'>)</span> <span class='op'>||</span> <span class='kw'>return</span>
-    <span class='id identifier rubyid_update_last_activity'>update_last_activity</span>
+    <span class='kw'>if</span> <span class='id identifier rubyid_type'>type</span> <span class='op'>==</span> <span class='int'>3</span> <span class='comment'># body, copied straight from the buffer into the message body
+</span>      <span class='ivar'>@channels</span><span class='lbracket'>[</span><span class='id identifier rubyid_channel_id'>channel_id</span><span class='rbracket'>]</span><span class='period'>.</span><span class='id identifier rubyid_body_delivered'>body_delivered</span><span class='lparen'>(</span><span class='id identifier rubyid_buf'>buf</span><span class='comma'>,</span> <span class='id identifier rubyid_pos'>pos</span> <span class='op'>+</span> <span class='int'>7</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_size'>frame_size</span><span class='rparen'>)</span>
+    <span class='kw'>elsif</span> <span class='op'>!</span><span class='id identifier rubyid_parse_frame'>parse_frame</span><span class='lparen'>(</span><span class='id identifier rubyid_type'>type</span><span class='comma'>,</span> <span class='id identifier rubyid_channel_id'>channel_id</span><span class='comma'>,</span> <span class='id identifier rubyid_buf'>buf</span><span class='period'>.</span><span class='id identifier rubyid_byteslice'>byteslice</span><span class='lparen'>(</span><span class='id identifier rubyid_pos'>pos</span> <span class='op'>+</span> <span class='int'>7</span><span class='comma'>,</span> <span class='id identifier rubyid_frame_size'>frame_size</span><span class='rparen'>)</span><span class='rparen'>)</span>
+      <span class='kw'>return</span> <span class='comment'># a close frame was received
+</span>    <span class='kw'>end</span>
+    <span class='id identifier rubyid_pos'>pos</span> <span class='op'>+=</span> <span class='id identifier rubyid_frame_size'>frame_size</span> <span class='op'>+</span> <span class='int'>8</span>
   <span class='kw'>end</span>
   <span class='kw'>nil</span>
 <span class='kw'>rescue</span> <span class='op'>*</span><span class='const'>READ_EXCEPTIONS</span> <span class='op'>=&gt;</span> <span class='id identifier rubyid_e'>e</span>
   <span class='ivar'>@closed</span> <span class='op'>||=</span> <span class='lbracket'>[</span><span class='int'>400</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>read error: </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_e'>e</span><span class='period'>.</span><span class='id identifier rubyid_message'>message</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span><span class='rbracket'>]</span>
   <span class='kw'>nil</span> <span class='comment'># ignore read errors
+</span><span class='kw'>rescue</span> <span class='const'><span class='object_link'><a href="Error.html" title="AMQP::Client::Error (class)">Error</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="Error/ConnectionClosed.html" title="AMQP::Client::Error::ConnectionClosed (class)">ConnectionClosed</a></span></span>
+  <span class='id identifier rubyid_raise'>raise</span> <span class='kw'>unless</span> <span class='ivar'>@closed</span>
+
+  <span class='kw'>nil</span> <span class='comment'># a reply couldn&#39;t be written, as the connection was closed meanwhile
 </span><span class='kw'>ensure</span>
   <span class='ivar'>@closed</span> <span class='op'>||=</span> <span class='lbracket'>[</span><span class='int'>400</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>unknown</span><span class='tstring_end'>&quot;</span></span><span class='rbracket'>]</span>
   <span class='ivar'>@replies</span><span class='period'>.</span><span class='id identifier rubyid_close'>close</span>
@@ -1740,14 +1907,14 @@ Blocks until the connection is closed. Normally run as a background thread autom
       <pre class="lines">
 
 
-178
-179
-180
-181
-182</pre>
+195
+196
+197
+198
+199</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 178</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 195</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_update_secret'>update_secret</span><span class='lparen'>(</span><span class='id identifier rubyid_secret'>secret</span><span class='comma'>,</span> <span class='label'>reason:</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_write_bytes'>write_bytes</span> <span class='const'>FrameBytes</span><span class='period'>.</span><span class='id identifier rubyid_update_secret'>update_secret</span><span class='lparen'>(</span><span class='id identifier rubyid_secret'>secret</span><span class='comma'>,</span> <span class='id identifier rubyid_reason'>reason</span><span class='rparen'>)</span>
@@ -1812,17 +1979,17 @@ Blocks until the connection is closed. Normally run as a background thread autom
       <pre class="lines">
 
 
-147
-148
-149
-150
-151
-152
-153
-154</pre>
+164
+165
+166
+167
+168
+169
+170
+171</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 147</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/connection.rb', line 164</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_with_channel'>with_channel</span>
   <span class='id identifier rubyid_ch'>ch</span> <span class='op'>=</span> <span class='id identifier rubyid_channel'>channel</span>
@@ -1842,9 +2009,9 @@ Blocks until the connection is closed. Normally run as a background thread autom
 </div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:18 2026 by
+  Generated on Tue Dec 29 09:45:57 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>

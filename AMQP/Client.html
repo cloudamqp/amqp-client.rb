@@ -6,14 +6,28 @@
 <title>
   Class: AMQP::Client
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="../css/style.css" type="text/css">
 
   <link rel="stylesheet" href="../css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="../lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "AMQP::Client";
   relpath = '../';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="../js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="../lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -61,7 +76,7 @@
         <div class="clear"></div>
       </div>
 
-      <div id="content"><h1>Class: AMQP::Client
+      <div id="content"><h1>Class: AMQP::<wbr>Client
   
   
   
@@ -153,7 +168,7 @@
 
 </div>
         </dt>
-        <dd><pre class="code"><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>2.2.0</span><span class='tstring_end'>&quot;</span></span></pre></dd>
+        <dd><pre class="code"><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>2.4.0</span><span class='tstring_end'>&quot;</span></span></pre></dd>
       
     </dl>
   
@@ -772,7 +787,7 @@
         <li class="public ">
   <span class="summary_signature">
     
-      <a href="#subscribe-instance_method" title="#subscribe (instance method)">#<strong>subscribe</strong>(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1, on_cancel: nil, arguments: {}, consumer_tag: nil) {|Message| ... } &#x21d2; Consumer </a>
+      <a href="#subscribe-instance_method" title="#subscribe (instance method)">#<strong>subscribe</strong>(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1, on_cancel: nil, arguments: {}, consumer_tag: nil, wait: false) {|Message| ... } &#x21d2; Consumer </a>
     
 
     
@@ -1000,7 +1015,7 @@
         <li class="public ">
   <span class="summary_signature">
     
-      <a href="#initialize-instance_method" title="#initialize (instance method)">#<strong>initialize</strong>(uri = &quot;&quot;, on_connect: nil, on_failed: nil, max_retries: nil, **options)  &#x21d2; Client </a>
+      <a href="#initialize-instance_method" title="#initialize (instance method)">#<strong>initialize</strong>(uri = &quot;&quot;, name: nil, on_connect: nil, on_failed: nil, max_retries: nil, **options)  &#x21d2; Client </a>
     
 
     
@@ -1053,7 +1068,7 @@
     <div class="method_details first">
   <h3 class="signature first" id="initialize-instance_method">
   
-    #<strong>initialize</strong>(uri = &quot;&quot;, on_connect: nil, on_failed: nil, max_retries: nil, **options)  &#x21d2; <tt><span class='object_link'><a href="" title="AMQP::Client (class)">Client</a></span></tt> 
+    #<strong>initialize</strong>(uri = &quot;&quot;, name: nil, on_connect: nil, on_failed: nil, max_retries: nil, **options)  &#x21d2; <tt><span class='object_link'><a href="" title="AMQP::Client (class)">Client</a></span></tt> 
   
 
   
@@ -1083,6 +1098,23 @@
         &mdash;
         <div class='inline'><p>URL on the format amqp://username:password@hostname/vhost,
 use amqps:// for encrypted connection</p></div>
+      
+    </li>
+  
+    <li>
+      
+        <span class='name'>name</span>
+      
+      
+        <span class='type'>(<tt>String</tt>, <tt>nil</tt>)</span>
+      
+      
+        <em class="default">(defaults to: <tt>nil</tt>)</em>
+      
+      
+        &mdash;
+        <div class='inline'><p>Identifies the client in log lines, thread names and, unless
+connection_name is given, on the broker. Defaults to the URL's <code>?name=</code> query param.</p></div>
       
     </li>
   
@@ -1165,21 +1197,23 @@ giving up and calling on_failed. Defaults to nil, retrying forever.</p></div>
     
     
     
+    
+    
     <p class="tag_title">Options Hash (<tt>**options</tt>):</p>
     <ul class="option">
       
         <li>
           <span class="name">connection_name</span>
-          <span class="type">(<tt>Boolean</tt>)</span>
+          <span class="type">(<tt>String</tt>)</span>
           <span class="default">
             
               &mdash; default:
-              <tt>PROGRAM_NAME</tt>
+              <tt>name or PROGRAM_NAME</tt>
             
           </span>
           
-            &mdash; <div class='inline'><p>Set a name for the connection to be able to identify
-the client from the broker</p></div>
+            &mdash; <div class='inline'><p>Set a name for the connection to be able
+to identify the client from the broker</p></div>
           
         </li>
       
@@ -1207,7 +1241,8 @@ the client from the broker</p></div>
             
           </span>
           
-            &mdash; <div class='inline'><p>Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead</p></div>
+            &mdash; <div class='inline'><p>Heartbeat timeout, defaults to 0 and relies on TCP keepalive instead.
+With heartbeats, the connection is closed if nothing is received from the broker for twice the timeout</p></div>
           
         </li>
       
@@ -1260,6 +1295,19 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
     </ul>
   
 
+<p class="tag_title">Raises:</p>
+<ul class="raise">
+  
+    <li>
+      
+      
+        <span class='type'>(<tt>ArgumentError</tt>)</span>
+      
+      
+      
+    </li>
+  
+</ul>
 
 </div><table class="source_code">
   <tr>
@@ -1267,6 +1315,8 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
+43
+44
 45
 46
 47
@@ -1291,15 +1341,20 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
 66
 67
 68
-69</pre>
+69
+70
+71
+72
+73</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 45</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 43</span>
 
-<span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>on_connect:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>on_failed:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>max_retries:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
+<span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>name:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>on_connect:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>on_failed:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>max_retries:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
   <span class='kw'>if</span> <span class='id identifier rubyid_max_retries'>max_retries</span> <span class='op'>&amp;&amp;</span> <span class='lparen'>(</span><span class='op'>!</span><span class='id identifier rubyid_max_retries'>max_retries</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='const'>Integer</span><span class='rparen'>)</span> <span class='op'>||</span> <span class='id identifier rubyid_max_retries'>max_retries</span><span class='period'>.</span><span class='id identifier rubyid_negative?'>negative?</span><span class='rparen'>)</span>
     <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>max_retries must be a non-negative Integer or nil</span><span class='tstring_end'>&quot;</span></span>
   <span class='kw'>end</span>
+  <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>name must be a String or nil, got </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span> <span class='kw'>unless</span> <span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span> <span class='op'>||</span> <span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='const'>String</span><span class='rparen'>)</span>
 
   <span class='ivar'>@uri</span> <span class='op'>=</span> <span class='id identifier rubyid_uri'>uri</span>
   <span class='ivar'>@options</span> <span class='op'>=</span> <span class='id identifier rubyid_options'>options</span>
@@ -1307,18 +1362,23 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
   <span class='ivar'>@on_failed</span> <span class='op'>=</span> <span class='id identifier rubyid_on_failed'>on_failed</span>
   <span class='ivar'>@max_retries</span> <span class='op'>=</span> <span class='id identifier rubyid_max_retries'>max_retries</span>
   <span class='ivar'>@logger</span> <span class='op'>=</span> <span class='id identifier rubyid_options'>options</span><span class='lbracket'>[</span><span class='symbol'>:logger</span><span class='rbracket'>]</span>
-  <span class='ivar'>@name</span> <span class='op'>=</span> <span class='id identifier rubyid_parse_name'>parse_name</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span><span class='rparen'>)</span>
+  <span class='ivar'>@name</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='id identifier rubyid_parse_name'>parse_name</span><span class='lparen'>(</span><span class='id identifier rubyid_uri'>uri</span><span class='rparen'>)</span><span class='rbracket'>]</span><span class='period'>.</span><span class='id identifier rubyid_find'>find</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_n'>n</span><span class='op'>|</span> <span class='id identifier rubyid_n'>n</span> <span class='op'>&amp;&amp;</span> <span class='op'>!</span><span class='id identifier rubyid_n'>n</span><span class='period'>.</span><span class='id identifier rubyid_empty?'>empty?</span> <span class='rbrace'>}</span>
   <span class='ivar'>@queues</span> <span class='op'>=</span> <span class='lbrace'>{</span><span class='rbrace'>}</span>
   <span class='ivar'>@exchanges</span> <span class='op'>=</span> <span class='lbrace'>{</span><span class='rbrace'>}</span>
   <span class='ivar'>@consumers</span> <span class='op'>=</span> <span class='lbrace'>{</span><span class='rbrace'>}</span>
+  <span class='ivar'>@consumer_lock</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
   <span class='ivar'>@next_consumer_id</span> <span class='op'>=</span> <span class='int'>0</span>
   <span class='ivar'>@connq</span> <span class='op'>=</span> <span class='const'>SizedQueue</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='int'>1</span><span class='rparen'>)</span>
-  <span class='ivar'>@codec_registry</span> <span class='op'>=</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='period'>.</span><span class='id identifier rubyid_codec_registry'>codec_registry</span><span class='period'>.</span><span class='id identifier rubyid_dup'>dup</span>
-  <span class='ivar'>@strict_coding</span> <span class='op'>=</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='period'>.</span><span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_strict_coding'>strict_coding</span>
-  <span class='ivar'>@default_content_encoding</span> <span class='op'>=</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='period'>.</span><span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_default_content_encoding'>default_content_encoding</span>
-  <span class='ivar'>@default_content_type</span> <span class='op'>=</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='period'>.</span><span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_default_content_type'>default_content_type</span>
-  <span class='ivar'>@start_lock</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
-  <span class='ivar'>@supervisor_started</span> <span class='op'>=</span> <span class='kw'>false</span>
+  <span class='id identifier rubyid_config'>config</span> <span class='op'>=</span> <span class='kw'>self</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='period'>.</span><span class='id identifier rubyid_current_config'>current_config</span>
+  <span class='ivar'>@codec_registry</span> <span class='op'>=</span> <span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_codec_registry'>codec_registry</span><span class='period'>.</span><span class='id identifier rubyid_dup'>dup</span>
+  <span class='ivar'>@strict_coding</span> <span class='op'>=</span> <span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_strict_coding'>strict_coding</span>
+  <span class='ivar'>@default_content_encoding</span> <span class='op'>=</span> <span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_default_content_encoding'>default_content_encoding</span>
+  <span class='ivar'>@default_content_type</span> <span class='op'>=</span> <span class='id identifier rubyid_config'>config</span><span class='period'>.</span><span class='id identifier rubyid_default_content_type'>default_content_type</span>
+  <span class='ivar'>@lifecycle_lock</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
+  <span class='ivar'>@supervisor</span> <span class='op'>=</span> <span class='kw'>nil</span>
+  <span class='ivar'>@stop_signal</span> <span class='op'>=</span> <span class='kw'>nil</span>
+  <span class='ivar'>@conn</span> <span class='op'>=</span> <span class='kw'>nil</span> <span class='comment'># the supervised connection, whether it&#39;s in @connq or borrowed by with_connection
+</span>  <span class='ivar'>@supervisor_started</span> <span class='op'>=</span> <span class='kw'>false</span>
   <span class='ivar'>@stopped</span> <span class='op'>=</span> <span class='kw'>false</span>
 <span class='kw'>end</span></pre>
     </td>
@@ -1370,12 +1430,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-533
-534
-535</pre>
+537
+538
+539</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 533</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 537</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_codec_registry'>codec_registry</span>
   <span class='ivar'>@codec_registry</span>
@@ -1424,12 +1484,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-529
-530
-531</pre>
+533
+534
+535</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 529</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 533</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_config'>config</span>
   <span class='ivar'>@config</span>
@@ -1483,12 +1543,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-552
-553
-554</pre>
+588
+589
+590</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 552</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 588</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_codec_registry'>codec_registry</span>
   <span class='ivar'>@codec_registry</span>
@@ -1537,12 +1597,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-563
-564
-565</pre>
+599
+600
+601</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 563</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 599</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_default_content_encoding'>default_content_encoding</span>
   <span class='ivar'>@default_content_encoding</span>
@@ -1591,12 +1651,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-559
-560
-561</pre>
+595
+596
+597</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 559</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 595</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_default_content_type'>default_content_type</span>
   <span class='ivar'>@default_content_type</span>
@@ -1632,12 +1692,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-555
-556
-557</pre>
+591
+592
+593</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 555</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 591</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_strict_coding'>strict_coding</span>
   <span class='ivar'>@strict_coding</span>
@@ -1721,13 +1781,13 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-522
-523
-524
-525</pre>
+526
+527
+528
+529</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 522</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 526</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_configure'>configure</span>
   <span class='kw'>yield</span> <span class='ivar'>@config</span> <span class='kw'>if</span> <span class='id identifier rubyid_block_given?'>block_given?</span>
@@ -1845,14 +1905,14 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-372
-373
-374
-375
-376</pre>
+376
+377
+378
+379
+380</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 372</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 376</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_bind'>bind</span><span class='lparen'>(</span><span class='label'>queue:</span><span class='comma'>,</span> <span class='label'>exchange:</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -1916,13 +1976,13 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-78
-79
-80
-81</pre>
+82
+83
+84
+85</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 78</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 82</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_connect'>connect</span><span class='lparen'>(</span><span class='label'>read_loop_thread:</span> <span class='kw'>true</span><span class='rparen'>)</span>
   <span class='const'><span class='object_link'><a href="Client/Connection.html" title="AMQP::Client::Connection (class)">Connection</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="Client/Connection.html#initialize-instance_method" title="AMQP::Client::Connection#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='ivar'>@uri</span><span class='comma'>,</span> <span class='label'>read_loop_thread:</span><span class='comma'>,</span> <span class='label'>name:</span> <span class='ivar'>@name</span><span class='comma'>,</span>
@@ -1981,12 +2041,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-224
-225
-226</pre>
+217
+218
+219</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 224</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 217</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_default_exchange'>default_exchange</span><span class='lparen'>(</span><span class='op'>**</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_direct'>direct</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
@@ -2051,16 +2111,16 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-442
-443
-444
-445
 446
 447
-448</pre>
+448
+449
+450
+451
+452</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 442</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 446</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_delete_exchange'>delete_exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -2164,16 +2224,16 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-404
-405
-406
-407
 408
 409
-410</pre>
+410
+411
+412
+413
+414</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 404</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 408</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_delete_queue'>delete_queue</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>if_unused:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>if_empty:</span> <span class='kw'>false</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -2255,17 +2315,17 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-208
-209
-210
-211
-212
-213
-214
-215</pre>
+201
+202
+203
+204
+205
+206
+207
+208</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 208</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 201</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_direct_exchange'>direct_exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amq.direct</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
   <span class='kw'>return</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>type:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>direct</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span> <span class='kw'>unless</span> <span class='id identifier rubyid_name'>name</span><span class='period'>.</span><span class='id identifier rubyid_empty?'>empty?</span>
@@ -2423,17 +2483,17 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-195
-196
-197
-198
-199
-200
-201
-202</pre>
+188
+189
+190
+191
+192
+193
+194
+195</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 195</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 188</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>type:</span><span class='comma'>,</span> <span class='label'>durable:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>auto_delete:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>internal:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='ivar'>@exchanges</span><span class='period'>.</span><span class='id identifier rubyid_fetch'>fetch</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='rparen'>)</span> <span class='kw'>do</span>
@@ -2549,14 +2609,14 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-421
-422
-423
-424
-425</pre>
+425
+426
+427
+428
+429</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 421</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 425</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_exchange_bind'>exchange_bind</span><span class='lparen'>(</span><span class='label'>source:</span><span class='comma'>,</span> <span class='label'>destination:</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -2669,14 +2729,14 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-433
-434
-435
-436
-437</pre>
+437
+438
+439
+440
+441</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 433</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 437</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_exchange_unbind'>exchange_unbind</span><span class='lparen'>(</span><span class='label'>source:</span><span class='comma'>,</span> <span class='label'>destination:</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -2756,12 +2816,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-236
-237
-238</pre>
+229
+230
+231</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 236</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 229</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_fanout_exchange'>fanout_exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amq.fanout</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_exchange'>exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>type:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>fanout</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
@@ -2845,16 +2905,16 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-358
-359
-360
-361
 362
 363
-364</pre>
+364
+365
+366
+367
+368</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 358</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 362</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_get'>get</span><span class='lparen'>(</span><span class='id identifier rubyid_queue'>queue</span><span class='comma'>,</span> <span class='label'>no_ack:</span> <span class='kw'>false</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -2936,12 +2996,12 @@ written to stderr via Kernel#warn for backwards compatibility.</p></div>
       <pre class="lines">
 
 
-260
-261
-262</pre>
+253
+254
+255</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 260</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 253</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_headers_exchange'>headers_exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amq.headers</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_exchange'>exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>type:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>headers</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
@@ -3257,20 +3317,20 @@ will be encoded if any matching codec is found in the client's codec registry</p
       <pre class="lines">
 
 
+275
+276
+277
+278
+279
+280
+281
 282
 283
 284
-285
-286
-287
-288
-289
-290
-291
-292</pre>
+285</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 282</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 275</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_publish'>publish</span><span class='lparen'>(</span><span class='id identifier rubyid_body'>body</span><span class='comma'>,</span> <span class='label'>exchange:</span><span class='comma'>,</span> <span class='label'>routing_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_properties'>properties</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -3592,17 +3652,17 @@ will be encoded if any matching codec is found in the client's codec registry</p
       <pre class="lines">
 
 
-301
-302
-303
-304
-305
-306
-307
-308</pre>
+294
+295
+296
+297
+298
+299
+300
+301</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 301</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 294</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_publish_and_forget'>publish_and_forget</span><span class='lparen'>(</span><span class='id identifier rubyid_body'>body</span><span class='comma'>,</span> <span class='label'>exchange:</span><span class='comma'>,</span> <span class='label'>routing_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_properties'>properties</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -3672,14 +3732,14 @@ will be encoded if any matching codec is found in the client's codec registry</p
       <pre class="lines">
 
 
-393
-394
-395
-396
-397</pre>
+397
+398
+399
+400
+401</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 393</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 397</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_purge'>purge</span><span class='lparen'>(</span><span class='id identifier rubyid_queue'>queue</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -3838,6 +3898,13 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
+160
+161
+162
+163
+164
+165
+166
 167
 168
 169
@@ -3845,17 +3912,10 @@ messages in the queue will only survive if they are published as persistent</p><
 171
 172
 173
-174
-175
-176
-177
-178
-179
-180
-181</pre>
+174</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 167</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 160</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_queue'>queue</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>durable:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>auto_delete:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>exclusive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>passive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='kw'>if</span> <span class='id identifier rubyid_server_named_queue?'>server_named_queue?</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='rparen'>)</span>
@@ -4161,10 +4221,6 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
-488
-489
-490
-491
 492
 493
 494
@@ -4174,10 +4230,14 @@ messages in the queue will only survive if they are published as persistent</p><
 498
 499
 500
-501</pre>
+501
+502
+503
+504
+505</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 488</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 492</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_rpc_call'>rpc_call</span><span class='lparen'>(</span><span class='id identifier rubyid_method'>method</span><span class='comma'>,</span> <span class='id identifier rubyid_arguments'>arguments</span><span class='comma'>,</span> <span class='label'>timeout:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_properties'>properties</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_ch'>ch</span> <span class='op'>=</span> <span class='id identifier rubyid_with_connection'>with_connection</span><span class='lparen'>(</span><span class='op'>&amp;</span><span class='symbol'>:channel</span><span class='rparen'>)</span>
@@ -4235,13 +4295,13 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
-505
-506
-507
-508</pre>
+509
+510
+511
+512</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 505</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 509</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_rpc_client'>rpc_client</span>
   <span class='id identifier rubyid_ch'>ch</span> <span class='op'>=</span> <span class='id identifier rubyid_with_connection'>with_connection</span><span class='lparen'>(</span><span class='op'>&amp;</span><span class='symbol'>:channel</span><span class='rparen'>)</span>
@@ -4425,10 +4485,6 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
-464
-465
-466
-467
 468
 469
 470
@@ -4440,10 +4496,14 @@ messages in the queue will only survive if they are published as persistent</p><
 476
 477
 478
-479</pre>
+479
+480
+481
+482
+483</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 464</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 468</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_rpc_server'>rpc_server</span><span class='lparen'>(</span><span class='id identifier rubyid_method'>method</span><span class='comma'>,</span> <span class='label'>worker_threads:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>durable:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>auto_delete:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid__'>_</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_queue'>queue</span><span class='lparen'>(</span><span class='id identifier rubyid_method'>method</span><span class='period'>.</span><span class='id identifier rubyid_to_s'>to_s</span><span class='comma'>,</span> <span class='label'>durable:</span><span class='comma'>,</span> <span class='label'>auto_delete:</span><span class='comma'>,</span> <span class='label'>arguments:</span><span class='rparen'>)</span>
@@ -4513,10 +4573,6 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
-89
-90
-91
-92
 93
 94
 95
@@ -4534,68 +4590,26 @@ messages in the queue will only survive if they are published as persistent</p><
 107
 108
 109
-110
-111
-112
-113
-114
-115
-116
-117
-118
-119
-120
-121
-122
-123
-124
-125
-126
-127
-128
-129</pre>
+110</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 89</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 93</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_start'>start</span>
   <span class='kw'>return</span> <span class='kw'>self</span> <span class='kw'>if</span> <span class='id identifier rubyid_started?'>started?</span>
 
-  <span class='ivar'>@start_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span> <span class='comment'># rubocop:disable Metrics/BlockLength
-</span>    <span class='kw'>return</span> <span class='kw'>self</span> <span class='kw'>if</span> <span class='id identifier rubyid_started?'>started?</span>
+  <span class='ivar'>@lifecycle_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
+    <span class='kw'>return</span> <span class='kw'>self</span> <span class='kw'>if</span> <span class='id identifier rubyid_started?'>started?</span>
 
     <span class='ivar'>@supervisor_started</span> <span class='op'>=</span> <span class='kw'>true</span>
     <span class='ivar'>@stopped</span> <span class='op'>=</span> <span class='kw'>false</span>
-    <span class='id identifier rubyid_initial_conn'>initial_conn</span> <span class='op'>=</span> <span class='id identifier rubyid_connect'>connect</span><span class='lparen'>(</span><span class='label'>read_loop_thread:</span> <span class='kw'>false</span><span class='rparen'>)</span>
+    <span class='ivar'>@connq</span><span class='period'>.</span><span class='id identifier rubyid_clear'>clear</span> <span class='comment'># can hold the closed connection from before a #stop
+</span>    <span class='ivar'>@conn</span> <span class='op'>=</span> <span class='id identifier rubyid_connect'>connect</span><span class='lparen'>(</span><span class='label'>read_loop_thread:</span> <span class='kw'>false</span><span class='rparen'>)</span>
+    <span class='ivar'>@log_name</span> <span class='op'>=</span> <span class='ivar'>@conn</span><span class='period'>.</span><span class='id identifier rubyid_log_name'>log_name</span>
     <span class='id identifier rubyid_log_lifecycle'>log_lifecycle</span><span class='lparen'>(</span><span class='symbol'>:info</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>connected</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
-    <span class='id identifier rubyid_supervisor'>supervisor</span> <span class='op'>=</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='id identifier rubyid_initial_conn'>initial_conn</span><span class='rparen'>)</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
-      <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_current'>current</span><span class='period'>.</span><span class='id identifier rubyid_abort_on_exception'>abort_on_exception</span> <span class='op'>=</span> <span class='kw'>true</span> <span class='comment'># Raising an unhandled exception is a bug
-</span>      <span class='id identifier rubyid_reconnect_attempts'>reconnect_attempts</span> <span class='op'>=</span> <span class='int'>0</span>
-      <span class='id identifier rubyid_loop'>loop</span> <span class='kw'>do</span>
-        <span class='kw'>break</span> <span class='kw'>if</span> <span class='ivar'>@stopped</span>
-
-        <span class='kw'>unless</span> <span class='id identifier rubyid_conn'>conn</span>
-          <span class='id identifier rubyid_conn'>conn</span> <span class='op'>=</span> <span class='id identifier rubyid_connect'>connect</span><span class='lparen'>(</span><span class='label'>read_loop_thread:</span> <span class='kw'>false</span><span class='rparen'>)</span>
-          <span class='id identifier rubyid_reconnect_attempts'>reconnect_attempts</span> <span class='op'>=</span> <span class='int'>0</span>
-          <span class='id identifier rubyid_log_lifecycle'>log_lifecycle</span><span class='lparen'>(</span><span class='symbol'>:info</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>reconnected</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
-        <span class='kw'>end</span>
-
-        <span class='id identifier rubyid_setup'>setup</span> <span class='op'>=</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span> <span class='lbrace'>{</span> <span class='id identifier rubyid_restore_connection'>restore_connection</span><span class='lparen'>(</span><span class='id identifier rubyid_conn'>conn</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
-        <span class='id identifier rubyid_setup'>setup</span><span class='period'>.</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='id identifier rubyid_thread_name'>thread_name</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>reconnect_setup</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
-        <span class='id identifier rubyid_conn'>conn</span><span class='period'>.</span><span class='id identifier rubyid_read_loop'>read_loop</span> <span class='comment'># blocks until connection is closed, then reconnect
-</span>        <span class='id identifier rubyid_log_lifecycle'>log_lifecycle</span><span class='lparen'>(</span><span class='symbol'>:warn</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>disconnected</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
-      <span class='kw'>rescue</span> <span class='const'><span class='object_link'><a href="Client/Error.html" title="AMQP::Client::Error (class)">Error</a></span></span> <span class='op'>=&gt;</span> <span class='id identifier rubyid_e'>e</span>
-        <span class='id identifier rubyid_reconnect_attempts'>reconnect_attempts</span> <span class='op'>+=</span> <span class='int'>1</span>
-        <span class='kw'>break</span> <span class='kw'>if</span> <span class='id identifier rubyid_give_up_reconnecting?'>give_up_reconnecting?</span><span class='lparen'>(</span><span class='id identifier rubyid_reconnect_attempts'>reconnect_attempts</span><span class='comma'>,</span> <span class='id identifier rubyid_e'>e</span><span class='rparen'>)</span>
-
-        <span class='id identifier rubyid_log_reconnect_error'>log_reconnect_error</span><span class='lparen'>(</span><span class='id identifier rubyid_e'>e</span><span class='rparen'>)</span>
-        <span class='id identifier rubyid_sleep'>sleep</span> <span class='ivar'>@options</span><span class='lbracket'>[</span><span class='symbol'>:reconnect_interval</span><span class='rbracket'>]</span> <span class='op'>||</span> <span class='int'>1</span>
-      <span class='kw'>ensure</span>
-        <span class='ivar'>@connq</span><span class='period'>.</span><span class='id identifier rubyid_clear'>clear</span>
-        <span class='id identifier rubyid_conn'>conn</span> <span class='op'>=</span> <span class='kw'>nil</span>
-      <span class='kw'>end</span>
-    <span class='kw'>end</span>
-    <span class='id identifier rubyid_supervisor'>supervisor</span><span class='period'>.</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='id identifier rubyid_thread_name'>thread_name</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>supervisor</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
+    <span class='ivar'>@stop_signal</span> <span class='op'>=</span> <span class='op'>::</span><span class='const'>Queue</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
+    <span class='ivar'>@supervisor</span> <span class='op'>=</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='ivar'>@conn</span><span class='comma'>,</span> <span class='ivar'>@stop_signal</span><span class='rparen'>)</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='comma'>,</span> <span class='id identifier rubyid_stop_signal'>stop_signal</span><span class='op'>|</span> <span class='id identifier rubyid_supervise'>supervise</span><span class='lparen'>(</span><span class='id identifier rubyid_conn'>conn</span><span class='comma'>,</span> <span class='id identifier rubyid_stop_signal'>stop_signal</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
+    <span class='ivar'>@supervisor</span><span class='period'>.</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='id identifier rubyid_thread_name'>thread_name</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>supervisor</span><span class='tstring_end'>&quot;</span></span><span class='rparen'>)</span>
   <span class='kw'>end</span>
   <span class='kw'>self</span>
 <span class='kw'>end</span></pre>
@@ -4644,12 +4658,12 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
-146
-147
-148</pre>
+139
+140
+141</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 146</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 139</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_started?'>started?</span>
   <span class='ivar'>@supervisor_started</span> <span class='op'>&amp;&amp;</span> <span class='op'>!</span><span class='ivar'>@stopped</span>
@@ -4670,7 +4684,10 @@ messages in the queue will only survive if they are published as persistent</p><
   
 </h3><div class="docstring">
   <div class="discussion">
-    <p>Close the currently open connection and stop the supervision / reconnection logic.</p>
+    <p>Close the currently open connection and stop the supervision / reconnection logic.
+The connection is closed even if other threads are using it, their operations raise
+<span class='object_link'><a href="Client/Error/ConnectionClosed.html" title="AMQP::Client::Error::ConnectionClosed (class)">AMQP::Client::Error::ConnectionClosed</a></span>. In a callback that runs on the read loop, e.g. on_cancel, it returns before
+the connection is closed.</p>
 
   </div>
 </div>
@@ -4696,28 +4713,46 @@ messages in the queue will only survive if they are published as persistent</p><
       <pre class="lines">
 
 
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
 133
 134
-135
-136
-137
-138
-139
-140
-141
-142</pre>
+135</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 133</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 117</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_stop'>stop</span>
   <span class='kw'>return</span> <span class='kw'>if</span> <span class='ivar'>@stopped</span> <span class='op'>&amp;&amp;</span> <span class='op'>!</span><span class='ivar'>@supervisor_started</span>
 
-  <span class='ivar'>@stopped</span> <span class='op'>=</span> <span class='kw'>true</span>
-  <span class='kw'>return</span> <span class='kw'>unless</span> <span class='ivar'>@connq</span><span class='period'>.</span><span class='id identifier rubyid_size'>size</span><span class='period'>.</span><span class='id identifier rubyid_positive?'>positive?</span>
-
-  <span class='id identifier rubyid_conn'>conn</span> <span class='op'>=</span> <span class='ivar'>@connq</span><span class='period'>.</span><span class='id identifier rubyid_pop'>pop</span>
-  <span class='id identifier rubyid_conn'>conn</span><span class='period'>.</span><span class='id identifier rubyid_close'>close</span>
+  <span class='id identifier rubyid_conn'>conn</span><span class='comma'>,</span> <span class='id identifier rubyid_supervisor'>supervisor</span><span class='comma'>,</span> <span class='id identifier rubyid_retry_thread'>retry_thread</span> <span class='op'>=</span> <span class='ivar'>@lifecycle_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
+    <span class='ivar'>@stopped</span> <span class='op'>=</span> <span class='kw'>true</span>
+    <span class='id identifier rubyid_signal_stop'>signal_stop</span><span class='lparen'>(</span><span class='ivar'>@stop_signal</span><span class='rparen'>)</span> <span class='kw'>if</span> <span class='ivar'>@stop_signal</span>
+    <span class='lbracket'>[</span><span class='ivar'>@conn</span><span class='comma'>,</span> <span class='ivar'>@supervisor</span><span class='comma'>,</span> <span class='id identifier rubyid_take_retry_thread'>take_retry_thread</span><span class='rbracket'>]</span> <span class='comment'># another thread can start the client again meanwhile
+</span>  <span class='kw'>end</span>
+  <span class='kw'>if</span> <span class='id identifier rubyid_conn'>conn</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span>
+    <span class='kw'>nil</span> <span class='comment'># not connected, the supervisor exits by itself, also if it&#39;s busy connecting
+</span>  <span class='kw'>elsif</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_current'>current</span> <span class='op'>==</span> <span class='id identifier rubyid_supervisor'>supervisor</span> <span class='comment'># e.g. in on_cancel, closing waits for a reply that only this thread can read
+</span>    <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span> <span class='lbrace'>{</span> <span class='id identifier rubyid_close_quietly'>close_quietly</span><span class='lparen'>(</span><span class='id identifier rubyid_conn'>conn</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
+  <span class='kw'>else</span>
+    <span class='id identifier rubyid_conn'>conn</span><span class='period'>.</span><span class='id identifier rubyid_close'>close</span>
+    <span class='id identifier rubyid_supervisor'>supervisor</span><span class='period'>.</span><span class='id identifier rubyid_join'>join</span>
+  <span class='kw'>end</span>
+  <span class='id identifier rubyid_stop_retry_thread'>stop_retry_thread</span><span class='lparen'>(</span><span class='id identifier rubyid_retry_thread'>retry_thread</span><span class='rparen'>)</span>
   <span class='kw'>nil</span>
 <span class='kw'>end</span></pre>
     </td>
@@ -4728,7 +4763,7 @@ messages in the queue will only survive if they are published as persistent</p><
       <div class="method_details ">
   <h3 class="signature " id="subscribe-instance_method">
   
-    #<strong>subscribe</strong>(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1, on_cancel: nil, arguments: {}, consumer_tag: nil) {|Message| ... } &#x21d2; <tt><span class='object_link'><a href="Client/Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></tt> 
+    #<strong>subscribe</strong>(queue, exclusive: false, no_ack: false, prefetch: 1, worker_threads: 1, on_cancel: nil, arguments: {}, consumer_tag: nil, wait: false) {|Message| ... } &#x21d2; <tt><span class='object_link'><a href="Client/Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></tt> 
   
 
   
@@ -4755,6 +4790,41 @@ messages in the queue will only survive if they are published as persistent</p><
       
         &mdash;
         <div class='inline'><p>Name of the queue to subscribe to</p></div>
+      
+    </li>
+  
+    <li>
+      
+        <span class='name'>exclusive</span>
+      
+      
+        <span class='type'>(<tt>Boolean</tt>)</span>
+      
+      
+        <em class="default">(defaults to: <tt>false</tt>)</em>
+      
+      
+        &mdash;
+        <div class='inline'><p>When true no other consumer can consume from the queue</p></div>
+      
+    </li>
+  
+    <li>
+      
+        <span class='name'>wait</span>
+      
+      
+        <span class='type'>(<tt>Boolean</tt>)</span>
+      
+      
+        <em class="default">(defaults to: <tt>false</tt>)</em>
+      
+      
+        &mdash;
+        <div class='inline'><p>When false <span class='object_link'><a href="Client/Error/AccessRefused.html" title="AMQP::Client::Error::AccessRefused (class)">AMQP::Client::Error::AccessRefused</a></span> is raised if the queue is in exclusive use
+by another consumer. When true the consumer is returned inactive instead, and subscribes once
+the queue is released, retrying every reconnect_interval. It also waits like that if refused on
+reconnect, where other consumers are dropped and on_cancel is called. See <span class='object_link'><a href="Client/Consumer.html#active%3F-instance_method" title="AMQP::Client::Consumer#active? (method)">AMQP::Client::Consumer#active?</a></span></p></div>
       
     </li>
   
@@ -4818,7 +4888,8 @@ messages in the queue will only survive if they are published as persistent</p><
       
       
         &mdash;
-        <div class='inline'><p>Optional proc that will be called if the consumer is cancelled by the broker
+        <div class='inline'><p>Optional proc that will be called if the consumer is cancelled by the broker,
+or dropped because it couldn't be resubscribed after a reconnect.
 The proc will be called with the consumer tag as the only argument</p></div>
       
     </li>
@@ -4909,6 +4980,7 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
+330
 331
 332
 333
@@ -4930,32 +5002,41 @@ The proc will be called with the consumer tag as the only argument</p></div>
 349
 350
 351
-352</pre>
+352
+353
+354
+355
+356</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 331</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 330</span>
 
-<span class='kw'>def</span> <span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='id identifier rubyid_queue'>queue</span><span class='comma'>,</span> <span class='label'>exclusive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>no_ack:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>prefetch:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>worker_threads:</span> <span class='int'>1</span><span class='comma'>,</span>
-              <span class='label'>on_cancel:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_blk'>blk</span><span class='rparen'>)</span>
+<span class='kw'>def</span> <span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='id identifier rubyid_queue'>queue</span><span class='comma'>,</span> <span class='label'>exclusive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>no_ack:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>prefetch:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>worker_threads:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='comment'># rubocop:disable Metrics/ParameterLists
+</span>              <span class='label'>on_cancel:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>wait:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_blk'>blk</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_raise'>raise</span> <span class='const'>ArgumentError</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>worker_threads have to be &gt; 0</span><span class='tstring_end'>&quot;</span></span> <span class='kw'>if</span> <span class='id identifier rubyid_worker_threads'>worker_threads</span> <span class='op'>&lt;=</span> <span class='int'>0</span>
 
-  <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
-    <span class='id identifier rubyid_ch'>ch</span> <span class='op'>=</span> <span class='id identifier rubyid_conn'>conn</span><span class='period'>.</span><span class='id identifier rubyid_channel'>channel</span>
-    <span class='id identifier rubyid_ch'>ch</span><span class='period'>.</span><span class='id identifier rubyid_basic_qos'>basic_qos</span><span class='lparen'>(</span><span class='id identifier rubyid_prefetch'>prefetch</span><span class='rparen'>)</span>
-    <span class='id identifier rubyid_consumer_id'>consumer_id</span> <span class='op'>=</span> <span class='ivar'>@next_consumer_id</span> <span class='op'>+=</span> <span class='int'>1</span>
-    <span class='id identifier rubyid_on_cancel_proc'>on_cancel_proc</span> <span class='op'>=</span> <span class='id identifier rubyid_proc'>proc</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_tag'>tag</span><span class='op'>|</span>
-      <span class='ivar'>@consumers</span><span class='period'>.</span><span class='id identifier rubyid_delete'>delete</span><span class='lparen'>(</span><span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='rparen'>)</span>
-      <span class='id identifier rubyid_on_cancel'>on_cancel</span><span class='op'>&amp;.</span><span class='id identifier rubyid_call'>call</span><span class='lparen'>(</span><span class='id identifier rubyid_tag'>tag</span><span class='rparen'>)</span>
-    <span class='kw'>end</span>
-    <span class='id identifier rubyid_tag'>tag</span> <span class='op'>=</span> <span class='id identifier rubyid_consumer_tag'>consumer_tag</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span> <span class='op'>?</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span> <span class='op'>:</span> <span class='id identifier rubyid_consumer_tag'>consumer_tag</span>
-    <span class='id identifier rubyid_basic_consume_args'>basic_consume_args</span> <span class='op'>=</span> <span class='lbrace'>{</span> <span class='label'>tag:</span><span class='comma'>,</span> <span class='label'>exclusive:</span><span class='comma'>,</span> <span class='label'>no_ack:</span><span class='comma'>,</span> <span class='label'>worker_threads:</span><span class='comma'>,</span>
-                           <span class='label'>on_cancel:</span> <span class='id identifier rubyid_on_cancel_proc'>on_cancel_proc</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='rbrace'>}</span>
-    <span class='id identifier rubyid_consume_ok'>consume_ok</span> <span class='op'>=</span> <span class='id identifier rubyid_ch'>ch</span><span class='period'>.</span><span class='id identifier rubyid_basic_consume'>basic_consume</span><span class='lparen'>(</span><span class='id identifier rubyid_queue'>queue</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_basic_consume_args'>basic_consume_args</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_blk'>blk</span><span class='rparen'>)</span>
-    <span class='id identifier rubyid_consumer'>consumer</span> <span class='op'>=</span> <span class='const'><span class='object_link'><a href="Client/Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>client:</span> <span class='kw'>self</span><span class='comma'>,</span> <span class='label'>channel_id:</span> <span class='id identifier rubyid_ch'>ch</span><span class='period'>.</span><span class='id identifier rubyid_id'>id</span><span class='comma'>,</span> <span class='label'>id:</span> <span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='comma'>,</span> <span class='label'>block:</span> <span class='id identifier rubyid_blk'>blk</span><span class='comma'>,</span>
-                            <span class='label'>queue:</span><span class='comma'>,</span> <span class='label'>consume_ok:</span><span class='comma'>,</span> <span class='label'>prefetch:</span><span class='comma'>,</span> <span class='label'>basic_consume_args:</span><span class='rparen'>)</span>
-    <span class='ivar'>@consumers</span><span class='lbracket'>[</span><span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='rbracket'>]</span> <span class='op'>=</span> <span class='id identifier rubyid_consumer'>consumer</span>
-    <span class='id identifier rubyid_consumer'>consumer</span>
+  <span class='id identifier rubyid_consumer_id'>consumer_id</span> <span class='op'>=</span> <span class='ivar'>@consumer_lock</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='lbrace'>{</span> <span class='ivar'>@next_consumer_id</span> <span class='op'>+=</span> <span class='int'>1</span> <span class='rbrace'>}</span>
+  <span class='id identifier rubyid_on_cancel_proc'>on_cancel_proc</span> <span class='op'>=</span> <span class='id identifier rubyid_proc'>proc</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_tag'>tag</span><span class='op'>|</span>
+    <span class='ivar'>@consumers</span><span class='period'>.</span><span class='id identifier rubyid_delete'>delete</span><span class='lparen'>(</span><span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='rparen'>)</span>
+    <span class='id identifier rubyid_on_cancel'>on_cancel</span><span class='op'>&amp;.</span><span class='id identifier rubyid_call'>call</span><span class='lparen'>(</span><span class='id identifier rubyid_tag'>tag</span><span class='rparen'>)</span>
   <span class='kw'>end</span>
+  <span class='id identifier rubyid_tag'>tag</span> <span class='op'>=</span> <span class='id identifier rubyid_consumer_tag'>consumer_tag</span><span class='period'>.</span><span class='id identifier rubyid_nil?'>nil?</span> <span class='op'>?</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span> <span class='op'>:</span> <span class='id identifier rubyid_consumer_tag'>consumer_tag</span>
+  <span class='id identifier rubyid_basic_consume_args'>basic_consume_args</span> <span class='op'>=</span> <span class='lbrace'>{</span> <span class='label'>tag:</span><span class='comma'>,</span> <span class='label'>exclusive:</span><span class='comma'>,</span> <span class='label'>no_ack:</span><span class='comma'>,</span> <span class='label'>worker_threads:</span><span class='comma'>,</span>
+                         <span class='label'>on_cancel:</span> <span class='id identifier rubyid_on_cancel_proc'>on_cancel_proc</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='rbrace'>}</span>
+  <span class='id identifier rubyid_consumer'>consumer</span> <span class='op'>=</span> <span class='const'><span class='object_link'><a href="Client/Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>client:</span> <span class='kw'>self</span><span class='comma'>,</span> <span class='label'>channel_id:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>id:</span> <span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='comma'>,</span> <span class='label'>block:</span> <span class='id identifier rubyid_blk'>blk</span><span class='comma'>,</span> <span class='label'>queue:</span><span class='comma'>,</span>
+                          <span class='label'>consume_ok:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>prefetch:</span><span class='comma'>,</span> <span class='label'>basic_consume_args:</span><span class='comma'>,</span> <span class='label'>wait:</span><span class='rparen'>)</span>
+  <span class='kw'>begin</span>
+    <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
+      <span class='id identifier rubyid_consume'>consume</span><span class='lparen'>(</span><span class='id identifier rubyid_conn'>conn</span><span class='comma'>,</span> <span class='id identifier rubyid_consumer'>consumer</span><span class='rparen'>)</span>
+      <span class='ivar'>@consumers</span><span class='lbracket'>[</span><span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='rbracket'>]</span> <span class='op'>=</span> <span class='id identifier rubyid_consumer'>consumer</span>
+    <span class='kw'>end</span>
+  <span class='kw'>rescue</span> <span class='const'><span class='object_link'><a href="Client/Error.html" title="AMQP::Client::Error (class)">Error</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="Client/Error/AccessRefused.html" title="AMQP::Client::Error::AccessRefused (class)">AccessRefused</a></span></span> <span class='op'>=&gt;</span> <span class='id identifier rubyid_e'>e</span>
+    <span class='id identifier rubyid_raise'>raise</span> <span class='kw'>unless</span> <span class='id identifier rubyid_wait'>wait</span> <span class='op'>&amp;&amp;</span> <span class='id identifier rubyid_e'>e</span><span class='period'>.</span><span class='id identifier rubyid_exclusive_use?'>exclusive_use?</span>
+
+    <span class='ivar'>@consumers</span><span class='lbracket'>[</span><span class='id identifier rubyid_consumer_id'>consumer_id</span><span class='rbracket'>]</span> <span class='op'>=</span> <span class='id identifier rubyid_consumer'>consumer</span>
+    <span class='id identifier rubyid_retry_waiting_consumers'>retry_waiting_consumers</span>
+  <span class='kw'>end</span>
+  <span class='id identifier rubyid_consumer'>consumer</span>
 <span class='kw'>end</span></pre>
     </td>
   </tr>
@@ -5030,12 +5111,12 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-248
-249
-250</pre>
+241
+242
+243</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 248</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 241</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_topic_exchange'>topic_exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span> <span class='op'>=</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>amq.topic</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_exchange'>exchange</span><span class='lparen'>(</span><span class='id identifier rubyid_name'>name</span><span class='comma'>,</span> <span class='label'>type:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>topic</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='op'>**</span><span class='rparen'>)</span>
@@ -5146,14 +5227,14 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-384
-385
-386
-387
-388</pre>
+388
+389
+390
+391
+392</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 384</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 388</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_unbind'>unbind</span><span class='lparen'>(</span><span class='label'>queue:</span><span class='comma'>,</span> <span class='label'>exchange:</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -5205,14 +5286,14 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-312
-313
-314
-315
-316</pre>
+305
+306
+307
+308
+309</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 312</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 305</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_wait_for_confirms'>wait_for_confirms</span>
   <span class='id identifier rubyid_with_connection'>with_connection</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_conn'>conn</span><span class='op'>|</span>
@@ -5239,25 +5320,25 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-567
-568
-569
-570
-571
-572
-573
-574
-575
-576
-577
-578
-579
-580
-581
-582</pre>
+603
+604
+605
+606
+607
+608
+609
+610
+611
+612
+613
+614
+615
+616
+617
+618</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 567</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client.rb', line 603</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_with_connection'>with_connection</span>
   <span class='kw'>return</span> <span class='kw'>yield</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_current'>current</span><span class='lbracket'>[</span><span class='id identifier rubyid_reserved_conn_key'>reserved_conn_key</span><span class='rbracket'>]</span> <span class='kw'>if</span> <span class='const'>Thread</span><span class='period'>.</span><span class='id identifier rubyid_current'>current</span><span class='lbracket'>[</span><span class='id identifier rubyid_reserved_conn_key'>reserved_conn_key</span><span class='rbracket'>]</span>
@@ -5285,9 +5366,9 @@ The proc will be called with the consumer tag as the only argument</p></div>
 </div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:18 2026 by
+  Generated on Tue Dec 29 09:45:56 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>

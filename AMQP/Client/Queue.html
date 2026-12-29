@@ -6,14 +6,28 @@
 <title>
   Class: AMQP::Client::Queue
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="../../css/style.css" type="text/css">
 
   <link rel="stylesheet" href="../../css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="../../lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "AMQP::Client::Queue";
   relpath = '../../';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="../../js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="../../lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -61,7 +76,7 @@
         <div class="clear"></div>
       </div>
 
-      <div id="content"><h1>Class: AMQP::Client::Queue
+      <div id="content"><h1>Class: AMQP::<wbr>Client::<wbr>Queue
   
   
   
@@ -293,7 +308,7 @@
         <li class="public ">
   <span class="summary_signature">
     
-      <a href="#subscribe-instance_method" title="#subscribe (instance method)">#<strong>subscribe</strong>(no_ack: false, exclusive: false, prefetch: 1, worker_threads: 1, requeue_on_reject: true, on_cancel: nil, arguments: {}, consumer_tag: nil) {|Message| ... } &#x21d2; Consumer </a>
+      <a href="#subscribe-instance_method" title="#subscribe (instance method)">#<strong>subscribe</strong>(no_ack: false, exclusive: false, prefetch: 1, worker_threads: 1, requeue_on_reject: true, on_cancel: nil, arguments: {}, consumer_tag: nil, wait: false) {|Message| ... } &#x21d2; Consumer </a>
     
 
     
@@ -477,14 +492,14 @@
       <pre class="lines">
 
 
-80
-81
-82
-83
-84</pre>
+84
+85
+86
+87
+88</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 80</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 84</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_bind'>bind</span><span class='lparen'>(</span><span class='id identifier rubyid_exchange'>exchange</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_exchange'>exchange</span> <span class='op'>=</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='period'>.</span><span class='id identifier rubyid_name'>name</span> <span class='kw'>unless</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='const'>String</span><span class='rparen'>)</span>
@@ -533,13 +548,13 @@
       <pre class="lines">
 
 
-106
-107
-108
-109</pre>
+110
+111
+112
+113</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 106</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 110</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_delete'>delete</span>
   <span class='ivar'>@client</span><span class='period'>.</span><span class='id identifier rubyid_delete_queue'>delete_queue</span><span class='lparen'>(</span><span class='ivar'>@name</span><span class='rparen'>)</span>
@@ -610,12 +625,12 @@
       <pre class="lines">
 
 
-71
-72
-73</pre>
+75
+76
+77</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 71</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 75</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_get'>get</span><span class='lparen'>(</span><span class='label'>no_ack:</span> <span class='kw'>false</span><span class='rparen'>)</span>
   <span class='ivar'>@client</span><span class='period'>.</span><span class='id identifier rubyid_get'>get</span><span class='lparen'>(</span><span class='ivar'>@name</span><span class='comma'>,</span> <span class='label'>no_ack:</span><span class='rparen'>)</span>
@@ -1246,13 +1261,13 @@ will be encoded if any matching codec is found in the client's codec registry</p
       <pre class="lines">
 
 
-99
-100
-101
-102</pre>
+103
+104
+105
+106</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 99</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 103</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_purge'>purge</span>
   <span class='ivar'>@client</span><span class='period'>.</span><span class='id identifier rubyid_purge'>purge</span><span class='lparen'>(</span><span class='ivar'>@name</span><span class='rparen'>)</span>
@@ -1266,7 +1281,7 @@ will be encoded if any matching codec is found in the client's codec registry</p
       <div class="method_details ">
   <h3 class="signature " id="subscribe-instance_method">
   
-    #<strong>subscribe</strong>(no_ack: false, exclusive: false, prefetch: 1, worker_threads: 1, requeue_on_reject: true, on_cancel: nil, arguments: {}, consumer_tag: nil) {|Message| ... } &#x21d2; <tt><span class='object_link'><a href="Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></tt> 
+    #<strong>subscribe</strong>(no_ack: false, exclusive: false, prefetch: 1, worker_threads: 1, requeue_on_reject: true, on_cancel: nil, arguments: {}, consumer_tag: nil, wait: false) {|Message| ... } &#x21d2; <tt><span class='object_link'><a href="Consumer.html" title="AMQP::Client::Consumer (class)">Consumer</a></span></tt> 
   
 
   
@@ -1314,6 +1329,24 @@ You can of course handle the ack/reject in the block yourself. (Default: false)<
       
         &mdash;
         <div class='inline'><p>When true only a single consumer can consume from the queue at a time</p></div>
+      
+    </li>
+  
+    <li>
+      
+        <span class='name'>wait</span>
+      
+      
+        <span class='type'>(<tt>Boolean</tt>)</span>
+      
+      
+        <em class="default">(defaults to: <tt>false</tt>)</em>
+      
+      
+        &mdash;
+        <div class='inline'><p>When true, a queue in exclusive use returns an inactive consumer that subscribes
+once the queue is released, instead of raising, and waits the same way if refused on reconnect.
+See <span class='object_link'><a href="../Client.html#subscribe-instance_method" title="AMQP::Client#subscribe (method)">AMQP::Client#subscribe</a></span></p></div>
       
     </li>
   
@@ -1379,7 +1412,8 @@ will be requeued. Only relevant if no_ack is false. (Default: true)</p></div>
       
       
         &mdash;
-        <div class='inline'><p>Optional proc that will be called if the consumer is cancelled by the broker
+        <div class='inline'><p>Optional proc that will be called if the consumer is cancelled by the broker,
+or dropped because it couldn't be resubscribed after a reconnect.
 The proc will be called with the consumer tag as the only argument</p></div>
       
     </li>
@@ -1457,25 +1491,25 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-56
-57
-58
-59
 60
 61
 62
 63
 64
 65
-66</pre>
+66
+67
+68
+69
+70</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 56</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 60</span>
 
-<span class='kw'>def</span> <span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='label'>no_ack:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>exclusive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>prefetch:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>worker_threads:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>requeue_on_reject:</span> <span class='kw'>true</span><span class='comma'>,</span>
-              <span class='label'>on_cancel:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
+<span class='kw'>def</span> <span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='label'>no_ack:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>exclusive:</span> <span class='kw'>false</span><span class='comma'>,</span> <span class='label'>prefetch:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>worker_threads:</span> <span class='int'>1</span><span class='comma'>,</span> <span class='label'>requeue_on_reject:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='comment'># rubocop:disable Metrics/ParameterLists
+</span>              <span class='label'>on_cancel:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>wait:</span> <span class='kw'>false</span><span class='rparen'>)</span>
   <span class='ivar'>@client</span><span class='period'>.</span><span class='id identifier rubyid_subscribe'>subscribe</span><span class='lparen'>(</span><span class='ivar'>@name</span><span class='comma'>,</span> <span class='label'>no_ack:</span><span class='comma'>,</span> <span class='label'>exclusive:</span><span class='comma'>,</span> <span class='label'>prefetch:</span><span class='comma'>,</span> <span class='label'>worker_threads:</span><span class='comma'>,</span>
-                           <span class='label'>on_cancel:</span><span class='comma'>,</span> <span class='label'>arguments:</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span><span class='rparen'>)</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_message'>message</span><span class='op'>|</span>
+                           <span class='label'>on_cancel:</span><span class='comma'>,</span> <span class='label'>arguments:</span><span class='comma'>,</span> <span class='label'>consumer_tag:</span><span class='comma'>,</span> <span class='label'>wait:</span><span class='rparen'>)</span> <span class='kw'>do</span> <span class='op'>|</span><span class='id identifier rubyid_message'>message</span><span class='op'>|</span>
     <span class='kw'>yield</span> <span class='id identifier rubyid_message'>message</span>
     <span class='id identifier rubyid_message'>message</span><span class='period'>.</span><span class='id identifier rubyid_ack'>ack</span> <span class='kw'>unless</span> <span class='id identifier rubyid_no_ack'>no_ack</span>
   <span class='kw'>rescue</span> <span class='const'>StandardError</span> <span class='op'>=&gt;</span> <span class='id identifier rubyid_e'>e</span>
@@ -1575,14 +1609,14 @@ The proc will be called with the consumer tag as the only argument</p></div>
       <pre class="lines">
 
 
-91
-92
-93
-94
-95</pre>
+95
+96
+97
+98
+99</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 91</span>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/queue.rb', line 95</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_unbind'>unbind</span><span class='lparen'>(</span><span class='id identifier rubyid_exchange'>exchange</span><span class='comma'>,</span> <span class='label'>binding_key:</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_end'>&quot;</span></span><span class='comma'>,</span> <span class='label'>arguments:</span> <span class='lbrace'>{</span><span class='rbrace'>}</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_exchange'>exchange</span> <span class='op'>=</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='period'>.</span><span class='id identifier rubyid_name'>name</span> <span class='kw'>unless</span> <span class='id identifier rubyid_exchange'>exchange</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='const'>String</span><span class='rparen'>)</span>
@@ -1599,9 +1633,9 @@ The proc will be called with the consumer tag as the only argument</p></div>
 </div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:18 2026 by
+  Generated on Tue Dec 29 09:45:57 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>

@@ -6,14 +6,28 @@
 <title>
   Class: AMQP::Client::Error::AccessRefused
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; AMQP::Client API
   
 </title>
+<script type="text/javascript">
+  (function () {
+    var theme = "light";
+
+    try {
+      theme = window.localStorage.getItem("lavinmq-docs-theme") ||
+        (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_error) {}
+
+    document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  })();
+</script>
 
   <link rel="stylesheet" href="../../../css/style.css" type="text/css">
 
   <link rel="stylesheet" href="../../../css/common.css" type="text/css">
 
+
+<link rel="stylesheet" href="../../../lavinmq/lavinmq-yard.css" type="text/css">
 <script type="text/javascript">
   pathId = "AMQP::Client::Error::AccessRefused";
   relpath = '../../../';
@@ -24,6 +38,7 @@
 
   <script type="text/javascript" charset="utf-8" src="../../../js/app.js"></script>
 
+<script type="text/javascript" charset="utf-8" src="../../../lavinmq/lavinmq-yard.js"></script>
 
   </head>
   <body>
@@ -61,7 +76,7 @@
         <div class="clear"></div>
       </div>
 
-      <div id="content"><h1>Class: AMQP::Client::Error::AccessRefused
+      <div id="content"><h1>Class: AMQP::<wbr>Client::<wbr>Error::<wbr>AccessRefused
   
   
   
@@ -106,12 +121,60 @@
   
 </div>
 
+<h2>Overview</h2><div class="docstring">
+  <div class="discussion">
+    <p>Raised when the broker refuses access, e.g. missing permissions or a queue in exclusive use</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+
+</div>
 
 
 
 
 
+  <h2>Instance Attribute Summary</h2>
+  
+  <h3 class="inherited">Attributes inherited from <span class='object_link'><a href="ChannelClosed.html" title="AMQP::Client::Error::ChannelClosed (class)">ChannelClosed</a></span></h3>
+  <p class="inherited"><span class='object_link'><a href="ChannelClosed.html#reason-instance_method" title="AMQP::Client::Error::ChannelClosed#reason (method)">#reason</a></span></p>
 
+
+  
+    <h2>
+      Instance Method Summary
+      <small><a href="#" class="summary_toggle">collapse</a></small>
+    </h2>
+
+    <ul class="summary">
+      
+        <li class="public ">
+  <span class="summary_signature">
+    
+      <a href="#exclusive_use%3F-instance_method" title="#exclusive_use? (instance method)">#<strong>exclusive_use?</strong>  &#x21d2; Boolean </a>
+    
+
+    
+  </span>
+  
+  
+  
+  
+  
+  
+  
+
+  
+    <span class="summary_desc"><div class='inline'><p>True if refused because the queue is in exclusive use by another consumer, rather than for missing permissions.</p></div></span>
+  
+</li>
+
+      
+    </ul>
+    
+  
 
 
   
@@ -121,7 +184,7 @@
   
   
   
-  <h2>Method Summary</h2>
+  
   
   <h3 class="inherited">Methods inherited from <span class='object_link'><a href="ChannelClosed.html" title="AMQP::Client::Error::ChannelClosed (class)">ChannelClosed</a></span></h3>
   <p class="inherited"><span class='object_link'><a href="ChannelClosed.html#initialize-instance_method" title="AMQP::Client::Error::ChannelClosed#initialize (method)">#initialize</a></span></p>
@@ -134,12 +197,72 @@
 </div>
 
 
+  <div id="instance_method_details" class="method_details_list">
+    <h2>Instance Method Details</h2>
+
+    
+      <div class="method_details first">
+  <h3 class="signature first" id="exclusive_use?-instance_method">
+  
+    #<strong>exclusive_use?</strong>  &#x21d2; <tt>Boolean</tt> 
+  
+
+  
+
+  
+</h3><div class="docstring">
+  <div class="discussion">
+    <p>True if refused because the queue is in exclusive use by another consumer,
+rather than for missing permissions. Both are reply code 403, so the reply text
+is the only way to tell them apart (RabbitMQ and LavinMQ word it the same).</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+<p class="tag_title">Returns:</p>
+<ul class="return">
+  
+    <li>
+      
+      
+        <span class='type'>(<tt>Boolean</tt>)</span>
+      
+      
+      
+    </li>
+  
+</ul>
+
+</div><table class="source_code">
+  <tr>
+    <td>
+      <pre class="lines">
+
+
+119
+120
+121</pre>
+    </td>
+    <td>
+      <pre class="code"><span class="info file"># File 'lib/amqp/client/errors.rb', line 119</span>
+
+<span class='kw'>def</span> <span class='id identifier rubyid_exclusive_use?'>exclusive_use?</span>
+  <span class='id identifier rubyid_reason'>reason</span><span class='period'>.</span><span class='id identifier rubyid_match?'>match?</span><span class='lparen'>(</span><span class='tstring'><span class='regexp_beg'>/</span><span class='tstring_content'> in exclusive use\z</span><span class='regexp_end'>/i</span></span><span class='rparen'>)</span> <span class='comment'># at the end, as names can contain it too
+</span><span class='kw'>end</span></pre>
+    </td>
+  </tr>
+</table>
+</div>
+    
+  </div>
+
 </div>
 
       <div id="footer">
-  Generated on Mon Aug 31 09:27:18 2026 by
+  Generated on Tue Dec 29 09:45:57 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-4.0.6).
+  0.9.49 (ruby-4.0.10).
 </div>
 
     </div>
